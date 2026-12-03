@@ -1,0 +1,59 @@
+# Use together with docker-compose.yml; Compose >=2.24.4 supports !reset.
+services:
+  backend:
+    ports: !reset []
+    environment:
+      HOST: "0.0.0.0"
+      ALLOW_INSECURE_LOOPBACK: "false"
+      TRUSTED_PROXY_CIDRS: "172.30.81.2/32"
+    networks:
+      private:
+        ipv4_address: 172.30.81.3
+  frontend:
+    ports: !reset []
+    networks:
+      private:
+        ipv4_address: 172.30.81.4
+  caddy:
+    image: caddy:2.11.9-alpine
+    environment:
+      QUESTLOG_DOMAIN: ${QUESTLOG_DOMAIN:?Set QUESTLOG_DOMAIN to your public DNS hostname}
+      ACME_EMAIL: ${ACME_EMAIL:?Set ACME_EMAIL for TLS certificate registration}
+      # Space-separated extra connect-src origins for a custom AI endpoint
+      # (e.g. "https://llm.example.com https://gateway.example.org").
+      AI_EXTRA_CONNECT_SRC: ${AI_EXTRA_CONNECT_SRC:-}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deployment/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      backend:
+        condition: service_healthy
+      frontend:
+        condition: service_healthy
+    networks:
+      private:
+        ipv4_address: 172.30.81.2
+      public: {}
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+
+networks:
+  private:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.30.81.0/24
+  public: {}
+
+volumes:
+  caddy_data:
+  caddy_config:

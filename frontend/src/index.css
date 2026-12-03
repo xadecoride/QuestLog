@@ -1,0 +1,150 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme {
+  --font-sans: "Inter Variable", Inter, ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace;
+  --color-neutral-50: #fafafa;
+  --color-neutral-100: #f4f4f5;
+  --color-neutral-200: #e4e4e7;
+  --color-neutral-300: #d4d4d8;
+  --color-neutral-400: #a1a1aa;
+  --color-neutral-500: #71717a;
+  --color-neutral-600: #52525b;
+  --color-neutral-700: #3f3f46;
+  --color-neutral-800: #222226;
+  --color-neutral-900: #16161a;
+  --color-neutral-950: #09090b;
+  --color-zinc-50: #fafafa;
+  --color-zinc-100: #f4f4f5;
+  --color-zinc-200: #e4e4e7;
+  --color-zinc-300: #d4d4d8;
+  --color-zinc-400: #a1a1aa;
+  --color-zinc-500: #71717a;
+  --color-zinc-600: #52525b;
+  --color-zinc-700: #3f3f46;
+  --color-zinc-800: #222226;
+  --color-zinc-900: #16161a;
+  --color-zinc-950: #09090b;
+  --radius-sm: 2px;
+  --radius-md: 4px;
+  --radius-lg: 4px;
+  --ease-tactical: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--foreground);
+  --color-popover: var(--card);
+  --color-popover-foreground: var(--foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--background);
+  --color-secondary: var(--raised);
+  --color-secondary-foreground: var(--foreground);
+  --color-muted: var(--raised);
+  --color-muted-foreground: var(--secondary-ink);
+  --color-accent: var(--raised);
+  --color-accent-foreground: var(--foreground);
+  --color-destructive: #f87171;
+  --color-border: var(--hairline);
+  --color-input: var(--hairline);
+  --color-ring: var(--primary);
+  --color-sidebar: var(--card);
+}
+
+:root {
+  color-scheme: dark;
+  --background: #09090b;
+  --card: #0e0e11;
+  --raised: #16161a;
+  --hairline: #222226;
+  --foreground: #f4f4f5;
+  --secondary-ink: #a1a1aa;
+  --primary: #ff5500;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+@layer base {
+  * { @apply border-border; }
+  body { @apply m-0 min-w-80 bg-background font-sans text-[13px] text-foreground antialiased; }
+  button:not(:disabled), a { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  input, textarea { caret-color: var(--primary); }
+  ::selection { background: #ff550033; color: #fafafa; }
+  :focus-visible { outline: 1px solid var(--primary); outline-offset: 2px; }
+  * { scrollbar-width: thin; scrollbar-color: #3f3f46 transparent; }
+}
+
+@layer components {
+  .quest-column-header { grid-template-columns: 18px minmax(0, 1fr) minmax(80px, 160px) 128px; }
+  .quest-row {
+    display: grid;
+    grid-template-columns: 18px minmax(0, 1fr) minmax(80px, 160px) 128px;
+    align-items: center;
+    gap: 12px;
+    height: 34px;
+    padding: 0 16px;
+    border-bottom: 1px solid #22222680;
+    transition: background-color 120ms var(--ease-tactical);
+  }
+  .quest-row:hover, .quest-row[data-selected="true"] { background: var(--raised); }
+  .quest-row:focus-visible { outline-offset: -1px; }
+  .quest-row[data-completed="true"] .quest-title { text-decoration: line-through; color: var(--secondary-ink); }
+  .quest-row[data-hide-reward="true"] { grid-template-columns: 18px minmax(0, 1fr) minmax(80px, 160px); }
+  .quest-reward-pulse { animation: reward-pulse 160ms var(--ease-tactical); }
+  .palette-overlay { animation: overlay-in 160ms var(--ease-tactical); }
+  .palette-overlay[data-state="closed"] { animation: overlay-out 120ms ease-out; }
+  .palette-content { animation: palette-in 180ms var(--ease-tactical); }
+  .palette-content[data-state="closed"] { animation: palette-out 120ms ease-out; }
+  .sheet-content { animation: sheet-in 200ms var(--ease-tactical); }
+  .sheet-content[data-state="closed"] { animation: sheet-out 160ms ease-out; }
+  [cmdk-item][data-selected="true"] { background: var(--raised); color: var(--foreground); }
+  [cmdk-group-heading] { padding: 10px 12px 6px; font-size: 11px; color: var(--secondary-ink); }
+  [cmdk-item] { scroll-margin-block: 6px; }
+}
+
+@keyframes overlay-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes overlay-out { to { opacity: 0; } }
+@keyframes palette-in { from { opacity: 0; transform: translateY(-5px) scale(0.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes palette-out { to { opacity: 0; transform: translateY(-3px) scale(0.99); } }
+@keyframes sheet-in { from { transform: translateX(-100%); } to { transform: translateX(0); } }
+@keyframes sheet-out { to { transform: translateX(-100%); } }
+@keyframes reward-pulse { 0% { color: var(--signal); transform: scale(1); } 60% { transform: scale(1.08); } 100% { transform: scale(1); } }
+
+@media (min-width: 640px) and (max-width: 1023px) {
+  .quest-row, .quest-column-header { grid-template-columns: 18px minmax(0, 1fr) 88px 104px; }
+  .quest-row[data-hide-reward="true"] { grid-template-columns: 18px minmax(0, 1fr) 88px; }
+}
+
+@media (max-width: 639px) {
+  .quest-row {
+    grid-template-columns: 32px minmax(0, 1fr) 100px;
+    grid-template-rows: 44px 18px;
+    gap: 0 10px;
+    height: auto;
+    min-height: 74px;
+    padding: 6px 12px;
+  }
+  .quest-row > [data-slot="checkbox"] { grid-column: 1; grid-row: 1 / 3; min-height: 28px; }
+  .quest-row .quest-title-cell { grid-column: 2 / 4; grid-row: 1; }
+  .quest-row .quest-tags { grid-column: 2; grid-row: 2; }
+  .quest-row .quest-reward { grid-column: 3; grid-row: 2; font-size: 10px; }
+  .quest-row[data-hide-reward="true"] { grid-template-columns: 32px minmax(0, 1fr); }
+  .quest-row[data-hide-reward="true"] .quest-title-cell { grid-column: 2; }
+  .quest-row[data-hide-reward="true"] .quest-tags { grid-column: 2; }
+  .editor-dialog button { min-height: 44px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

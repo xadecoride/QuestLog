@@ -1,0 +1,131 @@
+{
+  "format": "questlog-recurrence-rpg-v1",
+  "cases": [
+    {
+      "name": "daily Moscow COUNT",
+      "rule": {"dtstart_local":"2026-11-25T07:30:00","tzid":"Europe/Moscow","rrule":"FREQ=DAILY;COUNT=3"},
+      "window": {"start":"2026-11-25T00:00:00.000Z","end":"2026-11-28T00:00:00.000Z","limit":10},
+      "occurrences": [
+        {"occurrence_key":"2026-11-25T07:30:00","scheduled_local_at":"2026-11-25T07:30:00","scheduled_at":"2026-11-25T04:30:00.000Z"},
+        {"occurrence_key":"2026-11-26T07:30:00","scheduled_local_at":"2026-11-26T07:30:00","scheduled_at":"2026-11-26T04:30:00.000Z"},
+        {"occurrence_key":"2026-11-27T07:30:00","scheduled_local_at":"2026-11-27T07:30:00","scheduled_at":"2026-11-27T04:30:00.000Z"}
+      ]
+    },
+    {
+      "name": "weekly BYDAY excludes nonmatching DTSTART",
+      "rule": {"dtstart_local":"2026-11-25T09:00:00","tzid":"Europe/Moscow","rrule":"FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,FR;COUNT=4"},
+      "window": {"start":"2026-11-25T00:00:00.000Z","end":"2026-12-22T00:00:00.000Z","limit":10},
+      "occurrences": [
+        {"occurrence_key":"2026-11-27T09:00:00","scheduled_local_at":"2026-11-27T09:00:00","scheduled_at":"2026-11-27T06:00:00.000Z"},
+        {"occurrence_key":"2026-12-07T09:00:00","scheduled_local_at":"2026-12-07T09:00:00","scheduled_at":"2026-12-07T06:00:00.000Z"},
+        {"occurrence_key":"2026-12-11T09:00:00","scheduled_local_at":"2026-12-11T09:00:00","scheduled_at":"2026-12-11T06:00:00.000Z"},
+        {"occurrence_key":"2026-12-21T09:00:00","scheduled_local_at":"2026-12-21T09:00:00","scheduled_at":"2026-12-21T06:00:00.000Z"}
+      ]
+    },
+    {
+      "name": "weekly default weekday",
+      "rule": {"dtstart_local":"2026-11-25T07:30:00","tzid":"Europe/Moscow","rrule":"FREQ=WEEKLY;COUNT=3"},
+      "window": {"start":"2026-11-25T00:00:00.000Z","end":"2026-12-10T00:00:00.000Z","limit":10},
+      "occurrences": [
+        {"occurrence_key":"2026-11-25T07:30:00","scheduled_local_at":"2026-11-25T07:30:00","scheduled_at":"2026-11-25T04:30:00.000Z"},
+        {"occurrence_key":"2026-12-02T07:30:00","scheduled_local_at":"2026-12-02T07:30:00","scheduled_at":"2026-12-02T04:30:00.000Z"},
+        {"occurrence_key":"2026-12-09T07:30:00","scheduled_local_at":"2026-12-09T07:30:00","scheduled_at":"2026-12-09T04:30:00.000Z"}
+      ]
+    },
+    {
+      "name": "UNTIL is an inclusive UTC bound",
+      "rule": {"dtstart_local":"2026-03-01T09:00:00","tzid":"America/New_York","rrule":"FREQ=DAILY;UNTIL=20260304T120000Z"},
+      "window": {"start":"2026-03-01T00:00:00.000Z","end":"2026-03-06T00:00:00.000Z","limit":10},
+      "occurrences": [
+        {"occurrence_key":"2026-03-01T09:00:00","scheduled_local_at":"2026-03-01T09:00:00","scheduled_at":"2026-03-01T14:00:00.000Z"},
+        {"occurrence_key":"2026-03-02T09:00:00","scheduled_local_at":"2026-03-02T09:00:00","scheduled_at":"2026-03-02T14:00:00.000Z"},
+        {"occurrence_key":"2026-03-03T09:00:00","scheduled_local_at":"2026-03-03T09:00:00","scheduled_at":"2026-03-03T14:00:00.000Z"}
+      ]
+    },
+    {
+      "name": "New York DST gap is omitted without consuming COUNT",
+      "rule": {"dtstart_local":"2026-03-07T02:30:00","tzid":"America/New_York","rrule":"FREQ=DAILY;COUNT=4"},
+      "window": {"start":"2026-03-07T00:00:00.000Z","end":"2026-03-12T00:00:00.000Z","limit":10},
+      "occurrences": [
+        {"occurrence_key":"2026-03-07T02:30:00","scheduled_local_at":"2026-03-07T02:30:00","scheduled_at":"2026-03-07T07:30:00.000Z"},
+        {"occurrence_key":"2026-03-09T02:30:00","scheduled_local_at":"2026-03-09T02:30:00","scheduled_at":"2026-03-09T06:30:00.000Z"},
+        {"occurrence_key":"2026-03-10T02:30:00","scheduled_local_at":"2026-03-10T02:30:00","scheduled_at":"2026-03-10T06:30:00.000Z"},
+        {"occurrence_key":"2026-03-11T02:30:00","scheduled_local_at":"2026-03-11T02:30:00","scheduled_at":"2026-03-11T06:30:00.000Z"}
+      ]
+    },
+    {
+      "name": "nonexistent DTSTART is omitted",
+      "rule": {"dtstart_local":"2026-03-08T02:30:00","tzid":"America/New_York","rrule":"FREQ=DAILY;COUNT=3"},
+      "window": {"start":"2026-03-08T00:00:00.000Z","end":"2026-03-12T00:00:00.000Z","limit":10},
+      "occurrences": [
+        {"occurrence_key":"2026-03-09T02:30:00","scheduled_local_at":"2026-03-09T02:30:00","scheduled_at":"2026-03-09T06:30:00.000Z"},
+        {"occurrence_key":"2026-03-10T02:30:00","scheduled_local_at":"2026-03-10T02:30:00","scheduled_at":"2026-03-10T06:30:00.000Z"},
+        {"occurrence_key":"2026-03-11T02:30:00","scheduled_local_at":"2026-03-11T02:30:00","scheduled_at":"2026-03-11T06:30:00.000Z"}
+      ]
+    },
+    {
+      "name": "New York overlap uses the earlier instant",
+      "rule": {"dtstart_local":"2026-10-31T01:30:00","tzid":"America/New_York","rrule":"FREQ=DAILY;COUNT=3"},
+      "window": {"start":"2026-10-31T00:00:00.000Z","end":"2026-11-03T00:00:00.000Z","limit":10},
+      "occurrences": [
+        {"occurrence_key":"2026-10-31T01:30:00","scheduled_local_at":"2026-10-31T01:30:00","scheduled_at":"2026-10-31T05:30:00.000Z"},
+        {"occurrence_key":"2026-11-01T01:30:00","scheduled_local_at":"2026-11-01T01:30:00","scheduled_at":"2026-11-01T05:30:00.000Z"},
+        {"occurrence_key":"2026-11-02T01:30:00","scheduled_local_at":"2026-11-02T01:30:00","scheduled_at":"2026-11-02T06:30:00.000Z"}
+      ]
+    },
+    {
+      "name": "Lord Howe thirty minute DST gap",
+      "rule": {"dtstart_local":"2026-10-03T02:15:00","tzid":"Australia/Lord_Howe","rrule":"FREQ=DAILY;COUNT=4"},
+      "window": {"start":"2026-10-02T00:00:00.000Z","end":"2026-10-08T00:00:00.000Z","limit":10},
+      "occurrences": [
+        {"occurrence_key":"2026-10-03T02:15:00","scheduled_local_at":"2026-10-03T02:15:00","scheduled_at":"2026-10-02T15:45:00.000Z"},
+        {"occurrence_key":"2026-10-05T02:15:00","scheduled_local_at":"2026-10-05T02:15:00","scheduled_at":"2026-10-04T15:15:00.000Z"},
+        {"occurrence_key":"2026-10-06T02:15:00","scheduled_local_at":"2026-10-06T02:15:00","scheduled_at":"2026-10-05T15:15:00.000Z"},
+        {"occurrence_key":"2026-10-07T02:15:00","scheduled_local_at":"2026-10-07T02:15:00","scheduled_at":"2026-10-06T15:15:00.000Z"}
+      ]
+    },
+    {
+      "name": "weekly nonexistent DTSTART preserves Sunday and COUNT",
+      "rule": {"dtstart_local":"2026-03-08T02:30:00","tzid":"America/New_York","rrule":"FREQ=WEEKLY;COUNT=3"},
+      "window": {"start":"2026-03-08T00:00:00.000Z","end":"2026-03-30T00:00:00.000Z","limit":10},
+      "occurrences": [
+        {"occurrence_key":"2026-03-15T02:30:00","scheduled_local_at":"2026-03-15T02:30:00","scheduled_at":"2026-03-15T06:30:00.000Z"},
+        {"occurrence_key":"2026-03-22T02:30:00","scheduled_local_at":"2026-03-22T02:30:00","scheduled_at":"2026-03-22T06:30:00.000Z"},
+        {"occurrence_key":"2026-03-29T02:30:00","scheduled_local_at":"2026-03-29T02:30:00","scheduled_at":"2026-03-29T06:30:00.000Z"}
+      ]
+    },
+    {
+      "name": "weekly nonexistent DTSTART preserves explicit BYDAY",
+      "rule": {"dtstart_local":"2026-03-08T02:30:00","tzid":"America/New_York","rrule":"FREQ=WEEKLY;BYDAY=MO,WE;COUNT=3"},
+      "window": {"start":"2026-03-08T00:00:00.000Z","end":"2026-03-20T00:00:00.000Z","limit":10},
+      "occurrences": [
+        {"occurrence_key":"2026-03-09T02:30:00","scheduled_local_at":"2026-03-09T02:30:00","scheduled_at":"2026-03-09T06:30:00.000Z"},
+        {"occurrence_key":"2026-03-11T02:30:00","scheduled_local_at":"2026-03-11T02:30:00","scheduled_at":"2026-03-11T06:30:00.000Z"},
+        {"occurrence_key":"2026-03-16T02:30:00","scheduled_local_at":"2026-03-16T02:30:00","scheduled_at":"2026-03-16T06:30:00.000Z"}
+      ]
+    },
+    {
+      "name": "weekly Lord Howe nonexistent DTSTART",
+      "rule": {"dtstart_local":"2026-10-04T02:15:00","tzid":"Australia/Lord_Howe","rrule":"FREQ=WEEKLY;COUNT=2"},
+      "window": {"start":"2026-10-03T00:00:00.000Z","end":"2026-10-20T00:00:00.000Z","limit":10},
+      "occurrences": [
+        {"occurrence_key":"2026-10-11T02:15:00","scheduled_local_at":"2026-10-11T02:15:00","scheduled_at":"2026-10-10T15:15:00.000Z"},
+        {"occurrence_key":"2026-10-18T02:15:00","scheduled_local_at":"2026-10-18T02:15:00","scheduled_at":"2026-10-17T15:15:00.000Z"}
+      ]
+    }
+  ],
+  "invalid_rules": [
+    {"dtstart_local":"2026-02-30T09:00:00","tzid":"UTC","rrule":"FREQ=DAILY"},
+    {"dtstart_local":"2026-11-25T09:00:00","tzid":"Not/AZone","rrule":"FREQ=DAILY"},
+    {"dtstart_local":"2026-11-25T09:00:00","tzid":"UTC","rrule":"INTERVAL=2;FREQ=DAILY"},
+    {"dtstart_local":"2026-11-25T09:00:00","tzid":"UTC","rrule":"FREQ=MONTHLY"},
+    {"dtstart_local":"2026-11-25T09:00:00","tzid":"UTC","rrule":"FREQ=DAILY;BYDAY=MO"},
+    {"dtstart_local":"2026-11-25T09:00:00","tzid":"UTC","rrule":"FREQ=WEEKLY;BYDAY=1MO"},
+    {"dtstart_local":"2026-11-25T09:00:00","tzid":"UTC","rrule":"FREQ=WEEKLY;BYDAY=MO,MO"},
+    {"dtstart_local":"2026-11-25T09:00:00","tzid":"UTC","rrule":"FREQ=DAILY;INTERVAL=53"},
+    {"dtstart_local":"2026-11-25T09:00:00","tzid":"UTC","rrule":"FREQ=DAILY;COUNT=2;UNTIL=20261130T000000Z"},
+    {"dtstart_local":"2026-11-25T09:00:00","tzid":"UTC","rrule":"FREQ=DAILY;BYHOUR=9"},
+    {"dtstart_local":"2026-11-25T09:00:00","tzid":"UTC","rrule":"FREQ=DAILY;COUNT=1;COUNT=2"},
+    {"dtstart_local":"2026-11-25T09:00:00","tzid":"UTC","rrule":"FREQ=DAILY;WKST=MO"}
+  ]
+}

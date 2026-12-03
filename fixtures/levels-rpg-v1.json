@@ -1,0 +1,48 @@
+{
+  "formula_version": "rpg-v1",
+  "curves": [
+    {
+      "kind": "global",
+      "costs": [
+        {"level":1,"required":100}, {"level":2,"required":283}, {"level":3,"required":520},
+        {"level":4,"required":800}, {"level":5,"required":1118}, {"level":10,"required":3162},
+        {"level":25,"required":12500}, {"level":100,"required":100000}, {"level":1000,"required":3162278},
+        {"level":100000,"required":3162277660}, {"level":1000000,"required":100000000000}
+      ],
+      "progressions": [
+        {"level":1,"total":0,"threshold":0,"progress":0,"required":100},
+        {"level":1,"total":99,"threshold":0,"progress":99,"required":100},
+        {"level":2,"total":100,"threshold":100,"progress":0,"required":283},
+        {"level":2,"total":382,"threshold":100,"progress":282,"required":283},
+        {"level":3,"total":383,"threshold":383,"progress":0,"required":520},
+        {"level":3,"total":902,"threshold":383,"progress":519,"required":520},
+        {"level":4,"total":903,"threshold":903,"progress":0,"required":800},
+        {"level":57,"total":1000000,"threshold":959750,"progress":40250,"required":43034},
+        {"level":14427,"total":1000000000000,"threshold":999913521429,"progress":86478571,"required":173286228},
+        {"level":550823,"total":9007199254740991,"threshold":9007186834948522,"progress":12419792469,"required":40880678890}
+      ]
+    },
+    {
+      "kind": "stat",
+      "costs": [
+        {"level":1,"required":60}, {"level":2,"required":158}, {"level":3,"required":279},
+        {"level":4,"required":418}, {"level":5,"required":571}, {"level":10,"required":1507},
+        {"level":25,"required":5436}, {"level":100,"required":37857}, {"level":1000,"required":950936},
+        {"level":100000,"required":600000000}, {"level":1000000,"required":15071318589},
+        {"level":4294967296,"required":1837786496469188}
+      ],
+      "progressions": [
+        {"level":1,"total":0,"threshold":0,"progress":0,"required":60},
+        {"level":1,"total":59,"threshold":0,"progress":59,"required":60},
+        {"level":2,"total":60,"threshold":60,"progress":0,"required":158},
+        {"level":2,"total":217,"threshold":60,"progress":157,"required":158},
+        {"level":3,"total":218,"threshold":218,"progress":0,"required":279},
+        {"level":3,"total":496,"threshold":218,"progress":278,"required":279},
+        {"level":4,"total":497,"threshold":497,"progress":0,"required":418},
+        {"level":83,"total":1000000,"threshold":994078,"progress":5922,"required":29165},
+        {"level":26153,"total":1000000000000,"threshold":999934872201,"progress":65127799,"required":91765909},
+        {"level":1162173,"total":9007199254740991,"threshold":9007192322495762,"progress":6932245229,"required":18600745237}
+      ]
+    }
+  ]
+}

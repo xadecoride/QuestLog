@@ -1,0 +1,8 @@
+{
+  "note": "Public test vector: master bytes 0..31. Never use as a real credential.",
+  "master": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+  "auth": "419zehh4qZMSzTwakuXhMw-a53vDaN_VVI08ljMdgHs",
+  "enc": "7zmObTkvJKzmMqHh2NFiciFwg9l3dxVvkjg1Wim6gUw",
+  "workspace_id": "3de38cbf1fc8cd9d117dda074554489994873fa9d260cb7780563bb24eab2c8c",
+  "verifier": "9a67f5146ac70512d0504b1e18c29c16c425aedeaeb987501b61346d43c222f8"
+}

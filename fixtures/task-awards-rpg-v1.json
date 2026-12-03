@@ -1,0 +1,20 @@
+{
+  "formula_version": "rpg-v1",
+  "priorities": ["low", "medium", "high", "critical"],
+  "awards": [
+    {"difficulty":"trivial","xp":[5,5,6,6],"on_time_xp":[5,6,6,6],"gold":[2,2,2,2]},
+    {"difficulty":"easy","xp":[15,16,17,17],"on_time_xp":[16,17,17,18],"gold":[5,5,6,6]},
+    {"difficulty":"medium","xp":[30,32,33,35],"on_time_xp":[32,33,35,36],"gold":[10,11,11,12]},
+    {"difficulty":"hard","xp":[60,63,66,69],"on_time_xp":[63,66,69,72],"gold":[20,21,22,23]},
+    {"difficulty":"epic","xp":[120,126,132,138],"on_time_xp":[126,132,139,145],"gold":[40,42,44,46]}
+  ],
+  "deadlines": [
+    {"completed_at":"2026-11-25T12:00:00Z","deadline":null,"on_time":false},
+    {"completed_at":"2026-11-25T12:00:00Z","deadline":{"due_date":null,"due_at":"2026-11-25T15:00:00+03:00","timezone":"Europe/Moscow"},"on_time":true},
+    {"completed_at":"2026-11-25T12:00:00.001Z","deadline":{"due_date":null,"due_at":"2026-11-25T15:00:00+03:00","timezone":"Europe/Moscow"},"on_time":false},
+    {"completed_at":"2026-11-25T20:59:59.999Z","deadline":{"due_date":"2026-11-25","due_at":null,"timezone":"Europe/Moscow"},"on_time":true},
+    {"completed_at":"2026-11-25T21:00:00Z","deadline":{"due_date":"2026-11-25","due_at":null,"timezone":"Europe/Moscow"},"on_time":false},
+    {"completed_at":"2026-11-02T04:59:59Z","deadline":{"due_date":"2026-11-01","due_at":null,"timezone":"America/New_York"},"on_time":true},
+    {"completed_at":"2026-11-02T05:00:00Z","deadline":{"due_date":"2026-11-01","due_at":null,"timezone":"America/New_York"},"on_time":false}
+  ]
+}

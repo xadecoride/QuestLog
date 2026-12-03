@@ -1,0 +1,48 @@
+name: questlog
+
+services:
+  backend:
+    build:
+      context: ./backend
+    environment:
+      PORT: "8080"
+      HOST: "0.0.0.0"
+      ALLOW_INSECURE_LOOPBACK: "true"
+      TRUSTED_PROXY_CIDRS: ""
+      SQLITE_PATH: /app/data/questlog.db
+      GIN_MODE: release
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-8080}:8080"
+    volumes:
+      - questlog_sqlite:/app/data
+    restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:8080/healthz >/dev/null"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-8081}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1/ >/dev/null"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+
+volumes:
+  questlog_sqlite:
