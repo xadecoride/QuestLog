@@ -19,7 +19,7 @@ type Props = {
   disabled: boolean;
   onProjectChange: (project: string | null) => void;
   onAdd: (title: string, tags: string[], project: string | null) => Promise<void>;
-  onParse: (text: string) => Promise<void>;
+  onParse: (text: string, signal: AbortSignal) => Promise<void>;
 };
 
 const AI_SAVE_DEBOUNCE_MS = 500;
@@ -44,6 +44,7 @@ export function QuickAddBar({ mode, onModeChange, inputRef, aiRef, project, proj
   const [parseError, setParseError] = useState("");
   const [error, setError] = useState("");
   const adding = useRef(false);
+  const parseAbort = useRef<AbortController | null>(null);
   const draftText = useRef("");
   const draftDirty = useRef(false);
   const draftTimer = useRef<number | null>(null);
@@ -80,7 +81,9 @@ export function QuickAddBar({ mode, onModeChange, inputRef, aiRef, project, proj
     return () => { cancelled = true; mounted.current = false; };
   }, []);
 
-  useEffect(() => () => { void flushDraft(); }, [flushDraft]);
+  // Leaving the workspace cancels an in-flight parse: the provider request
+  // must not outlive the UI that started it (§5.10).
+  useEffect(() => () => { parseAbort.current?.abort(); void flushDraft(); }, [flushDraft]);
 
   function changeAiDraft(value: string) {
     draftText.current = value;
@@ -103,15 +106,28 @@ export function QuickAddBar({ mode, onModeChange, inputRef, aiRef, project, proj
 
   async function parse() {
     if (disabled || parsing || !aiDraft.trim()) return;
+    const controller = new AbortController();
+    parseAbort.current = controller;
     setParsing(true);
     setParseError("");
     try {
       // Persist the current text first: the review opens only after the run
       // succeeded, and any failure keeps the draft and its error visible here.
       await flushDraft();
-      await onParse(aiDraft);
-    } catch (failure) { setParseError(errorMessage(failure)); }
-    finally { setParsing(false); }
+      await onParse(aiDraft, controller.signal);
+    } catch (failure) {
+      // A deliberate cancel is not an error: the button simply returns to its
+      // idle state and the draft stays exactly as typed.
+      if (mounted.current && !controller.signal.aborted) setParseError(errorMessage(failure));
+    }
+    finally {
+      if (parseAbort.current === controller) parseAbort.current = null;
+      if (mounted.current) setParsing(false);
+    }
+  }
+
+  function cancelParse() {
+    parseAbort.current?.abort();
   }
 
   return (
@@ -144,7 +160,7 @@ export function QuickAddBar({ mode, onModeChange, inputRef, aiRef, project, proj
       </Tabs.Content>
       <Tabs.Content value="ai" forceMount className="rounded-sm border bg-sidebar outline-none focus-within:border-primary/60 data-[state=inactive]:hidden">
         <textarea ref={aiRef} value={aiDraft} onChange={(event) => changeAiDraft(event.target.value)} onBlur={() => { void flushDraft(); }} aria-label="AI-инбокс — черновик" aria-describedby="ai-draft-status" placeholder="Опиши задачи, планы и сроки…" rows={3} maxLength={20000} className="block min-h-20 w-full resize-y bg-transparent px-3 py-2.5 text-[13px] leading-6 outline-none placeholder:text-muted-foreground" />
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t px-3 py-2"><span id="ai-draft-status" className="text-[11px] text-muted-foreground">Черновик хранится на этом устройстве. Разбор отправит текст выбранному провайдеру.</span><Button size="sm" variant="secondary" disabled={disabled || parsing || !aiDraft.trim()} onClick={() => void parse()}>{parsing ? "Разбор…" : "Разобрать с AI"}</Button></div>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t px-3 py-2"><span id="ai-draft-status" className="text-[11px] text-muted-foreground">Черновик хранится на этом устройстве. Разбор отправит текст выбранному провайдеру.</span><div className="flex items-center gap-2 ml-auto"><span className="font-mono text-[10px] text-muted-foreground">до 3 минут</span>{parsing ? <Button size="sm" variant="outline" onClick={cancelParse}>Отменить разбор</Button> : <Button size="sm" variant="secondary" disabled={disabled || !aiDraft.trim()} onClick={() => void parse()}>Разобрать с AI</Button>}</div></div>
         {parseError ? <p role="alert" className="border-t px-3 py-2 text-xs text-red-300">{parseError}</p> : null}
         {aiStatus === "error" && aiError ? <p role="alert" className="border-t px-3 py-2 text-xs text-red-300">{aiError}<Button size="sm" variant="outline" className="ml-2" onClick={() => { draftDirty.current = true; void flushDraft(); }}>Повторить сохранение</Button></p> : null}
       </Tabs.Content>

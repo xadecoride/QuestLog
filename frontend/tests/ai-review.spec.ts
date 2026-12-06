@@ -341,3 +341,40 @@ test("cancel keeps drafts in memory only; mobile review has no overflow", async 
   await expect(page.getByRole("dialog")).toBeHidden();
   expect(await counts(page, workspace)).toEqual(base);
 });
+
+test("an in-flight parse can be cancelled without losing the draft", async ({ page }) => {
+  await start(page);
+  await ensureProjectAndTag(page);
+  const workspace = await workspaceName(page);
+  const base = await counts(page, workspace);
+  await saveSettingsWithConsent(page);
+
+  let requested = false;
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("https://api.openai.com/v1/chat/completions", async (route) => {
+    requested = true;
+    await gate;
+    // The browser aborts the request: fulfilling afterwards is expected to fail.
+    await route.fulfill({ status: 200, contentType: "application/json", body: "{}" }).catch(() => {});
+  });
+
+  await page.getByRole("tab", { name: "AI-инбокс", exact: true }).click();
+  await draft(page).fill(INPUT_TEXT);
+  await expect(draftStatus(page)).toHaveText("Черновик сохранён на устройстве");
+  await expect(page.getByText("до 3 минут", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Разобрать с AI", exact: true }).click();
+
+  // The AI-inbox run has its own 180 s budget, so the UI must offer a cancel
+  // control instead of freezing the composer for minutes (§5.10).
+  const cancel = page.getByRole("button", { name: "Отменить разбор", exact: true });
+  await expect(cancel).toBeVisible();
+  await expect.poll(() => requested).toBe(true);
+  await cancel.click();
+
+  await expect(page.getByRole("button", { name: "Разобрать с AI", exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(draft(page)).toHaveValue(INPUT_TEXT);
+  expect(await counts(page, workspace)).toEqual(base);
+  release();
+});

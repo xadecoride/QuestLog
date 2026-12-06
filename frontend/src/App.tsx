@@ -233,7 +233,7 @@ function WorkspaceApp({ db, identity }: { db: WorkspaceDatabase; identity: Local
    * only leaves the browser after settings, consent and the provider key were
    * saved. Drafts stay in memory until the user accepts them in Review (§5.11).
    */
-  async function parseAi(text: string) {
+  async function parseAi(text: string, signal?: AbortSignal) {
     const settings = await readAiSettings();
     if (!settings) throw new DomainError("AI_NOT_CONFIGURED");
     const context = buildAiContext({
@@ -242,7 +242,7 @@ function WorkspaceApp({ db, identity }: { db: WorkspaceDatabase; identity: Local
       locale: typeof navigator !== "undefined" && navigator.language ? navigator.language : "ru-RU",
       projects, sections, tags,
     });
-    const result = await persistInboxRun({ settings, context, inputText: text, customInstructions: settings.custom_instructions });
+    const result = await persistInboxRun({ settings, context, inputText: text, customInstructions: settings.custom_instructions, signal });
     openReview(result);
   }
   function toggleOccurrence(entry: OccurrenceEntry) {

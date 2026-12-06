@@ -19,6 +19,12 @@ export const AI_INBOX_MAX_DEPTH = 3;
 export const AI_INBOX_TAGS_LIMIT = 50;
 export const AI_INBOX_TITLE_LIMIT = 300;
 export const AI_INBOX_DESCRIPTION_LIMIT = 20_000;
+/**
+ * Per-attempt request budget for the inbox (§5.10). Measured live runs took
+ * ~47 s for 13 habits and ~128 s for a 39-task tree at the documented token
+ * caps, so the 60 s chat default is too short for this one flow.
+ */
+export const AI_INBOX_TIMEOUT_MS = 180_000;
 
 const draftIdSchema = z.string().trim().min(1).max(AI_INBOX_DRAFT_ID_LIMIT);
 const draftTitleSchema = z.string().trim().min(1).max(AI_INBOX_TITLE_LIMIT);
@@ -245,6 +251,9 @@ export async function requestInboxDrafts(input: {
   fetchImpl?: FetchLike;
 }): Promise<AiInboxResult> {
   const request = buildInboxRequest(input);
+  // The budget is per call, not for the whole run: a repair after a slow first
+  // answer must still fit (worst case is two calls, §5.10).
+  const timeoutMs = input.timeoutMs ?? AI_INBOX_TIMEOUT_MS;
 
   const send = async (
     messages: AiChatMessage[],
@@ -256,7 +265,7 @@ export async function requestInboxDrafts(input: {
       schema: request.schema,
       schema_name: request.schema_name,
       signal: input.signal,
-      timeoutMs: input.timeoutMs,
+      timeoutMs,
       fetchImpl: input.fetchImpl,
       structuredMode,
     });

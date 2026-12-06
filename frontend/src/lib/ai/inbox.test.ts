@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DomainError, type DomainErrorCode } from "../domain/errors";
 import {
-  AI_INBOX_DRAFT_ID_LIMIT, AI_INBOX_MAX_DEPTH, AI_INBOX_MAX_HABITS, AI_INBOX_MAX_TASKS, AI_INBOX_SCHEMA_NAME,
+  AI_INBOX_DRAFT_ID_LIMIT, AI_INBOX_MAX_DEPTH, AI_INBOX_MAX_HABITS, AI_INBOX_MAX_TASKS, AI_INBOX_SCHEMA_NAME, AI_INBOX_TIMEOUT_MS,
   aiInboxJsonSchema, aiInboxResponseSchema, buildInboxRequest, requestInboxDrafts, validateInboxResponse,
   type AiInboxHabitDraft, type AiInboxResponse, type AiInboxTaskDraft,
 } from "./inbox";
@@ -572,5 +572,27 @@ describe("requestInboxDrafts transport boundary", () => {
       settings: settings(), context: context(), inputText: TASK_TEXT, customInstructions: "", fetchImpl: networkFetch,
     }), "AI_NETWORK_ERROR");
     expect(networkFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("defaults the inbox budget to 180 s per attempt, not the 60 s chat default", async () => {
+    expect(AI_INBOX_TIMEOUT_MS).toBe(180_000);
+    vi.useFakeTimers();
+    try {
+      const hanging: FetchLike = (_input, init) => new Promise((_resolve, reject) => {
+        init.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")));
+      });
+      const defaultFetch = vi.fn<FetchLike>(hanging);
+      const pending = expectCode(() => requestInboxDrafts({
+        settings: settings(), context: context(), inputText: TASK_TEXT, customInstructions: "", fetchImpl: defaultFetch,
+      }), "AI_TIMEOUT");
+      // The 60 s chat default must not cut the live inbox flow (~128 s worst case).
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(defaultFetch).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(120_000);
+      await pending;
+      expect(defaultFetch).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
