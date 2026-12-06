@@ -1519,15 +1519,45 @@ Sprint 3 DoD: замкнутый цикл задачи→валюта→нагр
 
 #### 4.3. Beta hardening
 
-- [ ] 4.3.01 Mobile navigation, touch targets, fullscreen Review/Quick Add.
-- [ ] 4.3.02 PWA offline shell и update policy, foreground sync.
-- [ ] 4.3.03 Android Chrome/iOS Safari и accessibility tests.
-- [ ] 4.3.04 Onboarding root backup, export/import UX.
-- [ ] 4.3.05 CSP/Markdown/dependency/security review.
-- [ ] 4.3.06 Secret-redaction tests, network failures и backup/restore.
-- [ ] 4.3.07 Self-hosting инструкции, ограничения и beta release notes.
+Раздел 4.3 объединён с финальной стабилизацией Vault/Git-архитектуры в эпике **6.4** (см. §12 и `docs/adr/ADR-0001-vault-as-source-of-truth.md`).
 
 Sprint 4 DoD: AI создает только review, keys не синхронизируются, invalid data не сохраняются, приложение полезно без AI/сети.
+
+### Sprint 5: Vault как источник истины, миграция и файловый RPG-движок
+
+#### 5.1. Файловый слой Vault, атомарная запись и watcher
+- [ ] 5.1.01 Контракт `VaultFs`, манифест `.questlog/vault.json` и `MemoryVaultFs` для Vitest/Playwright.
+- [ ] 5.1.02 Адаптер File System Access API (Web/Desktop) и нативный Rust FS-мост (Tauri 2).
+- [ ] 5.1.03 Мост Android SAF + рабочее зеркало в приватном хранилище приложения.
+- [ ] 5.1.04 Инкрементальный индексатор и файловый watcher с подавлением собственных записей.
+
+#### 5.2. Формат `.md`, YAML frontmatter и маппинг доменных сущностей
+- [ ] 5.2.01 Строгие Zod v4 (`jitless`) схемы frontmatter (`ql_schema: 1`) и round-trip сериализация с сохранением внешних полей Obsidian.
+- [ ] 5.2.02 Перевод `LocalCommands` на транзакционный Vault-репозиторий с журналом намерений.
+
+#### 5.3. Одноразовая миграция в Vault
+- [ ] 5.3.01 Read-only экспортер из `questlog::<workspace_id>` (Dexie v1..v7) и `questlog-local-backup` (formats 1..6) в пустой vault без удаления исходных данных.
+
+#### 5.4. Файловый RPG-движок и двухфазное подтверждение
+- [ ] 5.4.01 Append-only `.questlog/ledger/*.jsonl`, проверяемая проекция `.questlog/character.md` и gitignored буфер `.questlog/staging/` (`pending` до Git-коммита и сверки).
+
+### Sprint 6: Встроенный Git-клиент, неизменность BYOK, Tauri 2 и Beta-hardening
+
+#### 6.1. Встроенный Git-клиент и разрешение конфликтов
+- [ ] 6.1.01 Интерфейс `GitClient`, адаптеры `isomorphic-git` (web/test) и Rust `git2` (Tauri Desktop/Android), pre-commit фильтр секретов.
+- [ ] 6.1.02 UI Source Control (`clone/pull/commit/push/status/diff/branch`), 3-way диалог конфликтов `.md` и автоматический `LedgerReconciler` для `.jsonl`.
+
+#### 6.2. Неизменность контракта BYOK поверх Vault
+- [ ] 6.2.01 Подключение `buildAiContext` и `acceptAiDrafts` к Vault без изменений в `questlog::ai-settings`, `questlog::ai-drafts`, consent, CSP и шести провайдерах + Custom.
+
+#### 6.3. Упаковка Tauri 2 и релизный CI
+- [ ] 6.3.01 Tauri 2 Desktop для `.deb`, `.rpm`, `.AppImage` и `.exe` (NSIS).
+- [ ] 6.3.02 Tauri 2 Mobile для Android `.apk` с SAF-мостом и `libgit2`.
+- [ ] 6.3.03 Матрица `.github/workflows/release.yml` на сборку и smoke-проверку всех 5 артефактов.
+
+#### 6.4. Деприкейт legacy sync и Beta-hardening
+- [ ] 6.4.01 Вынос Go sync-сервера и `root-key` auth за флаг `legacy-http-sync`; нулевая фоновая сеть в `Vault Mode`.
+- [ ] 6.4.02 Сквозные e2e на реальных vault-папках, Git-конфликтах, миграции v1..v6 и установочный smoke всех 5 пакетов.
 
 ### После MVP
 
@@ -1723,6 +1753,10 @@ Production Caddy→Go напрямую, Host с port, trusted peer /32 и no ins
 Подтвержденный 4.2 не создаёт новый доменный слой. Распарсенные drafts не сохраняются до Accept (ADR-031), поэтому Review — редактируемая проекция `AiInboxResponse` в памяти, а не Dexie-таблица: иначе появился бы второй источник истины для задач, которые пользователь ещё не принял, и «AI сохраняет задачи» стало бы правдой вопреки §5.1. Accept выполняется существующими `createTask`/`createHabit` внутри одного `LocalCommands.transaction()`: команды уже проверяют workspace/device/FK/tree/archive, генерируют UUIDv7, `sort_key`, immutable schedule revision и пишут entity+outbox атомарно, поэтому отдельный bulk-write в обход команд дублировал бы валидацию и рисковал бы частичным деревом. Порядок parents→children обязателен, потому что `protectParent` выставляет родителю `reward_mode=none`; `draft_id→id` mapping нужен только в памяти, а UUIDv7 генерирует сам `create()`, поэтому внешний ID в БД не попадает. `acceptance_id` защищает double-click и повтор в одной сессии через in-memory memo и UI guard; durable receipt сознательно не вводится: drafts не персистятся, после reload их нет, а entity+outbox commit атомарен, поэтому межпроцессный retry неотличим от новой осознанной AI-сессии и потребовал бы новой миграции/семантики очереди ради невозможного сценария. Revalidation перед Accept использует тот же `validateInboxResponse` против свежего `AiContext`, потому что проект/раздел/тег могли исчезнуть, а модель могла вернуть prompt injection или изобретённые IDs; ослаблять проверку ради «удобного» accept запрещено. Прогноз XP/Gold — локальный `taskAward`/`habitAward`, не estimate/ledger: выплата остаётся исключительно серверной exactly-once командой. UI Review — ленивый Radix-диалог, не постоянный inspector; device-local текст не очищается автоматически, чтобы ошибка accept не уничтожала ввод.
 
 ### ADR-033 — `prompt_json` как единственный fallback без provider enforcement (accepted, 2026-12-03)
+
+### ADR-034 — Переход на локальный Markdown Vault, встроенный Git-клиент и Tauri 2 (accepted, 2026-12-06)
+
+Полный текст решения и обоснование: `docs/adr/ADR-0001-vault-as-source-of-truth.md`. Первичным источником истины становится локальная папка `.md` и `.jsonl` файлов; Go sync-сервер и `root-key` auth переводятся в optional legacy; контракты `rpg-v1` и device-local BYOK заморожены без изменений. Sprint 5..6 (эпики 5.1..5.4 и 6.1..6.4) спроектированы; контракты — `docs/plan/sprint-5-vault.md` и `docs/plan/sprint-6-git-tauri.md`; реализация не начата.
 
 При работе с OpenRouter `nvidia/nemotron-3-ultra-550b-a55b:free` выяснилось, что заявленный `json_mode` не гарантирует `response_format`: модель его не принимает, а профиль провайдера статичен и не отражает параметры конкретной модели. Отправка `response_format` приводила к не-JSON ответу (`AI_INVALID_RESPONSE`), поэтому введён явный режим `prompt_json`: запрос уходит **без** `response_format`, схема добавляется в system-сообщение, а ответ разбирается локально строго (один Markdown-fence допускается, массив/скаляр отклоняются). Это сохраняет требование «AI создаёт только drafts» и локальную проверку данных, не расширяя доверие провайдеру и не ослабляя схему §5.6.
 
@@ -2394,3 +2428,25 @@ Production Caddy→Go напрямую, Host с port, trusted peer /32 и no ins
 - Git: ветка main инициализирована, автоматического commit нет.
 
 Текущая граница: **1.1–1.4, 2.1–2.3, 3.1, 3.2, 3.3 и атомы 4.1.01–4.1.09, 4.2.01–4.2.05 завершены в проверенном объеме**. Recurrence/habits, immutable schedule revisions, bounded occurrences, task occurrences, привычки, chronological streak, late-sync bonus delta, магазин, серверно-подтверждаемые покупки, `habit.freeze`, device-local AI settings/key/consent, явная проверка подключения со списком моделей/declared capabilities, один OpenAI-compatible chat transport с consent-gated synthetic probe, локальная диагностика Ollama (`mixed_content`/`private_network`/`cors`/`wrong_base_url`, `AI_OLLAMA_UNREACHABLE`), провайдер `custom` с нормализацией base URL и keyless CORS-probe (`AI_CSP_BLOCKED`/`AI_CORS_BLOCKED`, dev-помощник `npm run ai:proxy`), Anthropic Messages API (`/messages`, browser-CORS opt-in, top-level `system`, `tool_use` structured output), чистая сборка AI-входа (минимальный контекст `buildAiContext` с лимитами 200/500/300/64 KiB и `AI_CONTEXT_TOO_LARGE`, `buildInboxPrompt` из §5.5 с отдельным `user`-turn), inbox JSON Schema + semantic validation (`inbox.ts`: Zod-схемы §5.6, `aiInboxJsonSchema` через jitless `z.toJSONSchema`, `buildInboxRequest`, `validateInboxResponse` с `AI_INBOX_INVALID`/`AI_INBOX_INVALID_REFERENCE`, `requestInboxDrafts` только в памяти), классификация `finish_kind` (`aiFinishKind`, `refusal`, `AI_REFUSED`/`AI_TRUNCATED`), ровно один repair (`AI_REPAIR_FAILED`, `attempts`/`repairs` в памяти), device-local `questlog::ai-drafts` v1 (`drafts`/`logs`, retention ≤50, без key/raw text, `AI_STORAGE_ERROR`) и additive `prompt_json`-fallback без provider enforcement (единичный `fetch`, `AI_STRUCTURED_UNSUPPORTED` по доказывающему телу, 4 MiB каталог с пиннингом сохранённой модели) реализованы; AI-инбокс получил собственный per-call бюджет `AI_INBOX_TIMEOUT_MS=180_000` и отмену «Отменить разбор» (DevOps ~128 s укладывается, `AI_CHAT_TIMEOUT_MS=60_000` остаётся только для probe/тестов); **337 Vitest в 31 файле**, typecheck/lint/build/audit 0, Go tests/vet и production Chromium suite **44/44** успешны (включая сценарий отмены in-flight разбора, три сценария 4.2 в `tests/ai-review.spec.ts`, custom CORS-сценарий и большой каталог в `tests/ai-settings.spec.ts`/`tests/ai-connection.spec.ts`). Docker build/up, ACME, реальные устройства, quota/power loss, p95 и remote CI остаются непроверенными.
+
+## 12. Vault & Git (целевая архитектура Sprints 5..6)
+
+### 12.1. Структура Vault и формат файлов
+- Корень vault выбирается пользователем на диске. Все изменяемые сущности лежат в плоских каталогах по типам: `tasks/`, `projects/`, `sections/`, `tags/`, `habits/`, `rewards/`, `stats/`, удалённые tombstones лежат в `.questlog/trash/<type>/`.
+- Имя файла формируется как `<slug>--<id8>.md`, но единственным первичным ключом служит `id` (`UUIDv7`) в YAML frontmatter (`ql_schema: 1`). Переименование файла в Obsidian обновляет индекс путей без потери связей и истории наград.
+- В frontmatter задачи сохраняются все доменные поля `Task`, при этом `description_md` (включая чек-листы `- [ ]` / `- [x]`) выносится в тело Markdown-документа, а `tag_ids` сопровождается читаемым списком `tags` для нативной поддержки свойств в Obsidian. Неизвестные ключи frontmatter сохраняются прозрачно.
+
+### 12.2. Экономика `rpg-v1` и статус `confirmed` в Git-мире
+- Неизменяемые таблицы экономики хранятся в `.questlog/ledger/` в формате append-only JSON Lines: `ledger.jsonl`, `completions.jsonl`, `purchases.jsonl`, `habit-logs.jsonl`, `schedule-revisions.jsonl`. Карточка `.questlog/character.md` является производной проекцией с обязательной проверкой `character.gold_balance = sum(ledger.gold_delta)` и `character.xp_total = sum(ledger.xp_delta)`.
+- Неподтверждённые локальные команды и оценки (`CompletionEstimate`, `OccurrenceEstimate`, pending-покупки) записываются в gitignored-каталог `.questlog/staging/`.
+- Завершение задачи сразу показывает оптимистичную сумму `confirmed + pending` в HUD, но не даёт авторитетный баланс. Переход оценки в `ledger.jsonl` происходит только внутри валидирующего Git-коммита (`commitEconomyBatch`). В режиме `remote_synced` статус `confirmed` (`✓`, трата золота в магазине) присваивается после сверки с отслеживаемой веткой remote (`pull --rebase` с прогоном `LedgerReconciler` + `push`), а в явно выбранном одноустройственном режиме `local_git` сразу после локального Git-коммита.
+
+### 12.3. Git-клиент и разрешение конфликтов
+- Единый контракт `frontend/src/lib/git/client.ts` поддерживает `init`, `clone`, `status`, `diff`, `listBranches`, `checkoutBranch`, `commit`, `pull`, `push` и разбор конфликтов. В web/test окружении используется `isomorphic-git` в Worker поверх `VaultFs`, а в Tauri Desktop и Android используется нативный Rust `git2` (`libgit2` + `rustls`).
+- Перед каждым коммитом выполняется проверка `scanStagedForSecrets`, запрещающая фиксацию API-ключей. Учётные данные Git хранятся только в системном хранилище секретов устройства.
+- При слиянии веток `.jsonl` журналы объединяются по множеству `id` с дедупликацией `subject_key`/`award_key` и отклонением покупок, нарушающих неотрицательность `gold_balance`. Конфликты в `.md` файлах отображаются в 3-way диалоге без разрушения индекса.
+
+### 12.4. Границы BYOK, упаковки и legacy-сервера
+- Контракты BYOK (§5.10, §5.11) остаются полностью неизменными: `questlog::ai-settings` v1, `questlog::ai-drafts` v1, plaintext-ключ только на устройстве, явный consent, строгий CSP `connect-src` шести провайдеров и loopback Ollama, поддержка `custom` и диагностика `AI_CORS_BLOCKED` / `AI_CSP_BLOCKED` / `AI_OLLAMA_UNREACHABLE`.
+- Упаковка выполняется через Tauri 2 (`packaging/tauri/`) в пять целевых артефактов: `.deb`, `.rpm`, `.AppImage`, `.exe` и `.apk`.
+- Go sync-сервер (`backend/`) и `root-key` авторизация выведены из пользовательского пути в необязательный профиль `legacy-http-sync`. Перенос существующих данных выполняется одноразовым read-only экспортером (см. `MIGRATION.md`).
