@@ -1,4 +1,4 @@
-import type { LevelProgress, ProgressionKind } from "../domain/progression";
+import { ProgressionCalculator, type LevelProgress, type ProgressionKind } from "../domain/progression";
 
 export type ProgressionInput = { kind: ProgressionKind; total: number };
 type Pending = { values: ProgressionInput[]; resolve: (values: LevelProgress[]) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> };
@@ -52,4 +52,36 @@ export class ProgressionWorker {
     this.pending.clear();
   }
   dispose() { this.disposed = true; this.fail("PROGRESSION_CLOSED"); }
+}
+
+/**
+ * Synchronous level snapshot for the vault economy view (atom 5.4.01).
+ * The confirmed and optimistic totals are reported side by side so the HUD
+ * can show the authoritative level from `confirmedXp` and the pending part
+ * separately, mirroring the Dexie `economyView` split. Large totals still
+ * belong in the Worker (`ProgressionWorker.calculate`).
+ */
+export function vaultLevelSnapshot(confirmedXp: number, totalXp: number, statConfirmed: Record<string, number>, statPending: Record<string, number>) {
+  const calculator = new ProgressionCalculator();
+  const stats: Record<string, { confirmed: LevelProgress; total: LevelProgress }> = {};
+  for (const [statId, total] of Object.entries(statConfirmed)) {
+    const pending = statPending[statId] ?? 0;
+    stats[statId] = {
+      confirmed: calculator.calculate("stat", total),
+      total: calculator.calculate("stat", total + pending),
+    };
+  }
+  for (const [statId, pending] of Object.entries(statPending)) {
+    if (!(statId in stats)) {
+      stats[statId] = {
+        confirmed: calculator.calculate("stat", 0),
+        total: calculator.calculate("stat", pending),
+      };
+    }
+  }
+  return {
+    confirmed: calculator.calculate("global", confirmedXp),
+    total: calculator.calculate("global", totalXp),
+    stats,
+  };
 }

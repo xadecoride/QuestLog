@@ -1,8 +1,8 @@
 # Vault filesystem layer
 
-Статус: **атомы 5.1.01–5.3.01 реализованы**. Файловая экономика (5.4) ещё не
-реализована; приложение остаётся на Dexie (переключение — после 5.4/6.1), но
-мастер миграции Dexie/backup → Vault уже доступен из «Данные и офлайн».
+Статус: **атомы 5.1.01–5.4.01 реализованы** (Sprint 5 закрыт). Приложение остаётся
+на Dexie (переключение — после Git 6.1/упаковки 6.3); мастер миграции
+Dexie/backup → Vault доступен из «Данные и офлайн».
 
 Модули:
 
@@ -24,10 +24,12 @@
 - `slug.ts` — имена файлов `<slug>--<id8>.md`, stats по ключу, character path (5.2.01).
 - `repository.ts` — `VaultRepository`/`VaultTransaction`, журнал намерений, recovery, команды сущностей (5.2.02).
 - `migrate.ts` — одноразовый экспортер Dexie/backup → Vault с верификацией экономики (5.3.01); UI — `vault-migration-dialog.tsx`.
+- `economy-store.ts` — файловый RPG-движок: staging, `commitEconomyBatch`, проекция character/stats, `VaultEconomyView` (5.4.01).
 - `__tests__/fs-memory.test.ts`, `__tests__/fs-browser.test.ts`,
   `__tests__/fs-tauri.test.ts`, `__tests__/fs-android-saf.test.ts`,
   `__tests__/indexer-watcher.test.ts`, `__tests__/schema-roundtrip.test.ts`,
-  `__tests__/repository-commands.test.ts` — контрактные тесты слоя.
+  `__tests__/repository-commands.test.ts`, `__tests__/migrate.test.ts`,
+  `__tests__/economy-store.test.ts` — контрактные тесты слоя.
 
 ## Раскладка vault
 
@@ -205,4 +207,11 @@
 - Confirmed economy → `.questlog/ledger/*.jsonl`, pending → `.questlog/staging/*.jsonl`, tombstones → trash; authoritative дедуплицирует локальные копии.
 - Верификация до записи: totals XP/Gold, per-stat XP, `validateEconomy`, пересчёт серий; отчёт `VaultMigrationReport`. BYOK/root/очереди не копируются.
 
-Следующий атом — 5.4.01: файловый RPG-движок с двухфазным подтверждением.
+## Файловый RPG-движок (5.4.01)
+
+- Staging (`.questlog/staging/`, gitignored): `pending-commands.jsonl` + `estimates.jsonl`/`occurrence-estimates.jsonl`; статус в `.md` пишет репозиторий, награда до коммита — только оценка.
+- `commitEconomyBatch(head)` валидирует всю очередь против подтверждённого ledger (unique subject/award, confirmed gold/щиты по порядку), дописывает `.questlog/ledger/*.jsonl` (идемпотентно по ключам), пересобирает `character.md`/`stats/*.md`, чистит staging; `local_git` подтверждает по OID, `remote_synced` без push — committed-unpushed (pending, недоступно для трат).
+- `verifyProjection`: расхождение производных файлов пересобирается из ledger; битый ledger → `VAULT_ECONOMY_MISMATCH`.
+- `VaultEconomyView`: confirmed по frontier ≤ `confirmedThroughSyncVersion` отдельно от pending (staging + unpushed).
+
+Следующий атом — 6.1.01: интерфейс `GitClient` и адаптеры (isomorphic-git / Rust git2).

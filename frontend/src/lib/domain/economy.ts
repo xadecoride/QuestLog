@@ -174,3 +174,12 @@ export function validateEconomy(history: ActivityCompletion[], ledgers: Ledger[]
   if (characters.some((item) => item.xp_total !== xp || item.gold_balance !== gold)) throw new Error("SYNC_CONFLICT");
   for (const item of [...history, ...ledgers, ...characters, ...streaks, ...purchases]) if (item.sync_version === "0" || BigInt(item.sync_version) > BigInt(cursor)) throw new Error("INVALID_RESPONSE");
 }
+
+/**
+ * Whether a ledger row is inside the confirmed frontier (atom 5.4.01).
+ * `confirmedThrough` is a sync-version ordinal; rows above it are committed
+ * but unpushed in `remote_synced` mode and count as pending in the view.
+ */
+export function isConfirmedLedgerRow(row: Ledger, confirmedThroughSyncVersion: number): boolean {
+  return BigInt(row.sync_version) <= BigInt(confirmedThroughSyncVersion);
+}
