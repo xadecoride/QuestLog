@@ -25,14 +25,14 @@ pub mod app {
     pub fn run() {
         tauri::Builder::default()
             .invoke_handler(tauri::generate_handler![
-                vault_fs::vault_stat,
-                vault_fs::vault_read_text,
-                vault_fs::vault_write_atomic,
-                vault_fs::vault_read_bytes,
-                vault_fs::vault_write_bytes_atomic,
-                vault_fs::vault_append_jsonl,
-                vault_fs::vault_delete_file,
-                vault_fs::vault_list_files,
+                vault_fs::tauri_commands::vault_stat,
+                vault_fs::tauri_commands::vault_read_text,
+                vault_fs::tauri_commands::vault_write_atomic,
+                vault_fs::tauri_commands::vault_read_bytes,
+                vault_fs::tauri_commands::vault_write_bytes_atomic,
+                vault_fs::tauri_commands::vault_append_jsonl,
+                vault_fs::tauri_commands::vault_delete_file,
+                vault_fs::tauri_commands::vault_list_files,
                 git_bridge::git_init,
                 git_bridge::git_clone,
                 git_bridge::git_status,
@@ -53,13 +53,13 @@ pub mod app {
     pub fn run() {
         tauri::Builder::default()
             .invoke_handler(tauri::generate_handler![
-                vault_fs::vault_stat,
-                vault_fs::vault_read_text,
-                vault_fs::vault_write_atomic,
-                vault_fs::vault_read_bytes,
-                vault_fs::vault_write_bytes_atomic,
-                vault_fs::vault_append_jsonl,
-                vault_fs::vault_delete_file,
+                vault_fs::tauri_commands::vault_stat,
+                vault_fs::tauri_commands::vault_read_text,
+                vault_fs::tauri_commands::vault_write_atomic,
+                vault_fs::tauri_commands::vault_read_bytes,
+                vault_fs::tauri_commands::vault_write_bytes_atomic,
+                vault_fs::tauri_commands::vault_append_jsonl,
+                vault_fs::tauri_commands::vault_delete_file,
                 vault_fs::vault_list_files
             ])
             .run(tauri::generate_context!())

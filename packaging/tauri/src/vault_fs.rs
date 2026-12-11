@@ -396,7 +396,7 @@ fn collect_files(root: &Path, dir: &Path, recursive: bool, out: &mut Vec<VaultSt
 // ---------------------------------------------------------------------------
 
 #[cfg(feature = "tauri")]
-mod tauri_commands {
+pub mod tauri_commands {
     use super::*;
     use serde::Serialize;
 
