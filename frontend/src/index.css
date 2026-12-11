@@ -148,3 +148,13 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Mobile safe areas (atom 6.3.02): notch/home-indicator insets for the
+   vault shell; desktop values resolve to 0. Touch targets stay >=44px
+   via the components' min-h-11 utilities on mobile. */
+.vault-safe-area {
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}

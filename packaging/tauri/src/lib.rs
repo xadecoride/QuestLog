@@ -8,6 +8,7 @@
 
 pub mod git_bridge;
 pub mod keyring_store;
+pub mod mobile;
 pub mod vault_fs;
 
 /// Tauri 2 application entry (atom 6.3.01). Compiled only with the `tauri`
@@ -53,6 +54,7 @@ pub mod app {
         vault_fs::vault_list_files
     ];
 
+    #[cfg_attr(mobile, tauri::mobile_entry_point)]
     pub fn run() {
         let builder = tauri::Builder::default().invoke_handler(handler());
         builder
