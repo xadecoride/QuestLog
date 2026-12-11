@@ -1,9 +1,9 @@
 # Vault filesystem layer
 
-Статус: **атомы 5.1.01–5.1.03 реализованы**. Индексатор/watcher (5.1.04),
-формат `.md` (5.2), миграция (5.3) и файловая экономика (5.4) ещё не
-реализованы; UI выбора папки в приложение пока не подключён (адаптеры —
-библиотечный слой, как и в 5.1.01).
+Статус: **атомы 5.1.01–5.1.04 реализованы**. Формат `.md` (5.2), миграция
+(5.3) и файловая экономика (5.4) ещё не реализованы; UI выбора папки и
+Vault-чтение в приложение пока не подключены (5.2.02), адаптеры и индексатор —
+библиотечный слой.
 
 Модули:
 
@@ -18,8 +18,11 @@
   атомарная запись; Tauri-команды за фичей `tauri` до crate 6.3.01.
 - `fs-android-saf.ts` — `AndroidSafVaultFs` (5.1.03): двухконтурное SAF-зеркало.
 - `packaging/tauri/gen/android/.../SafBridgePlugin.kt` — Kotlin SAF-плагин (5.1.03, не компилируется до 6.3.02).
+- `watcher.ts` — `VaultWatcher` (debounce 150 мс) и `EchoSuppressionRegistry` (5.1.04).
+- `indexer.ts` — `VaultIndexer`/`VaultReadSnapshot` (5.1.04); парсер инжектируется до 5.2.01.
 - `__tests__/fs-memory.test.ts`, `__tests__/fs-browser.test.ts`,
-  `__tests__/fs-tauri.test.ts`, `__tests__/fs-android-saf.test.ts` — контрактные тесты слоя.
+  `__tests__/fs-tauri.test.ts`, `__tests__/fs-android-saf.test.ts`,
+  `__tests__/indexer-watcher.test.ts` — контрактные тесты слоя.
 
 ## Раскладка vault
 
@@ -160,4 +163,19 @@
   не требуется. Kotlin `SafBridgePlugin.kt` (DocumentsContract) подключается
   к Gradle в 6.3.02 и здесь не компилируется (нет Android SDK).
 
-Следующий атом — 5.1.04: индексатор и watcher с подавлением эха.
+## Индексатор и watcher (5.1.04)
+
+- `VaultWatcher`: подписка на `VaultFs.watch`, trailing debounce 150 мс с
+  coalescing по пути (пачка git checkout/pull → один batch), `flushNow()` для focus.
+- `EchoSuppressionRegistry`: кольцо `(path, sha256)` TTL 2 с, одноразовое
+  подавление, tombstone для собственных удалений; `VaultIndexer.writeText`
+  регистрирует эхо ДО записи и применяет результат локально.
+- `VaultIndexer`: snapshot `{documents, byEntityId, fingerprints, diagnostics,
+  revision}` со стабильной ссылкой; `initialize()`/`rescan()` (focus-fallback
+  по mtime, неизменные не перечитываются); rename по `entityId` атомарно;
+  битый документ → `vaultDiagnostics.corruptedFiles`, остальные не падают.
+  Парсер — `VaultDocumentParser` (дефолт raw до настоящего в 5.2.01).
+- Хук `useVaultSnapshot` в `db/use-workspace.ts` (аддитивный; приложение пока
+  читает Dexie до переключения в 5.2.02).
+
+Следующий атом — 5.2.01: строгие схемы frontmatter и YAML-парсер.
