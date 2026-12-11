@@ -1,9 +1,9 @@
 # Vault filesystem layer
 
-Статус: **атомы 5.1.01–5.1.04 реализованы**. Формат `.md` (5.2), миграция
-(5.3) и файловая экономика (5.4) ещё не реализованы; UI выбора папки и
-Vault-чтение в приложение пока не подключены (5.2.02), адаптеры и индексатор —
-библиотечный слой.
+Статус: **атомы 5.1.01–5.2.01 реализованы**. Транзакционный репозиторий (5.2.02),
+миграция (5.3) и файловая экономика (5.4) ещё не реализованы; UI выбора папки и
+Vault-чтение в приложение пока не подключены (5.2.02), адаптеры, индексатор и
+codec — библиотечный слой.
 
 Модули:
 
@@ -20,9 +20,12 @@ Vault-чтение в приложение пока не подключены (5
 - `packaging/tauri/gen/android/.../SafBridgePlugin.kt` — Kotlin SAF-плагин (5.1.03, не компилируется до 6.3.02).
 - `watcher.ts` — `VaultWatcher` (debounce 150 мс) и `EchoSuppressionRegistry` (5.1.04).
 - `indexer.ts` — `VaultIndexer`/`VaultReadSnapshot` (5.1.04); парсер инжектируется до 5.2.01.
+- `schema.ts` — `vaultFrontmatterSchema` (дискриминированное объединение по `type`), порядок ключей (5.2.01).
+- `frontmatter.ts` — детерминированный codec YAML+Markdown, round-trip, extra-поля, конфликт-маркеры, зеркало тегов (5.2.01).
+- `slug.ts` — имена файлов `<slug>--<id8>.md`, stats по ключу, character path (5.2.01).
 - `__tests__/fs-memory.test.ts`, `__tests__/fs-browser.test.ts`,
   `__tests__/fs-tauri.test.ts`, `__tests__/fs-android-saf.test.ts`,
-  `__tests__/indexer-watcher.test.ts` — контрактные тесты слоя.
+  `__tests__/indexer-watcher.test.ts`, `__tests__/schema-roundtrip.test.ts` — контрактные тесты слоя.
 
 ## Раскладка vault
 
@@ -178,4 +181,12 @@ Vault-чтение в приложение пока не подключены (5
 - Хук `useVaultSnapshot` в `db/use-workspace.ts` (аддитивный; приложение пока
   читает Dexie до переключения в 5.2.02).
 
-Следующий атом — 5.2.01: строгие схемы frontmatter и YAML-парсер.
+## Формат `.md` (5.2.01)
+
+- Файл: `---\n<YAML>\n---\n<body>`; тело — описание дословно (без синтетического H1).
+- Схема: дискриминированное объединение по `type`, `ql_schema: 1`; `workspace_id`/`sync_version` в файл не пишутся.
+- Сериализация детерминирована: известные ключи в фиксированном порядке типа, затем `extra_frontmatter` (ключи Obsidian, ASCII-сортировка).
+- Отказы: `ql_schema !== 1`, битый YAML, неизвестный type, `due_date+due_at`, recurring+scheduled, битый rrule → `VAULT_INVALID_FRONTMATTER`; маркеры `<<<<<<<`/`=======`/`>>>>>>>` → `VAULT_CONFLICT_MARKERS`.
+- `entityToVaultDocument`/`vaultDocumentToEntity(ctx)` для всех типов; `reconcileTagMirror` для двустороннего `tag_ids`/`tags`; slug ≤64 code points, stats — `stats/<key>.md`, character — `.questlog/character.md`.
+
+Следующий атом — 5.2.02: транзакционный Vault-репозиторий поверх команд.
