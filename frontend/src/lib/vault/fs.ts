@@ -10,7 +10,7 @@ export const VAULT_TEXT_ENCODER = new TextEncoder();
 
 const WINDOWS_DRIVE_PREFIX = /^[A-Za-z]:/;
 
-function hasControlCharacters(value: string): boolean {
+export function hasControlCharacters(value: string): boolean {
   for (let index = 0; index < value.length; index += 1) {
     const code = value.charCodeAt(index);
     if (code < 0x20 || code === 0x7f) return true;

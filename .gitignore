@@ -17,3 +17,6 @@ test-results/
 .DS_Store
 *.log
 questlog-root*.json
+
+# Rust (packaging/tauri, atom 5.1.02)
+target/

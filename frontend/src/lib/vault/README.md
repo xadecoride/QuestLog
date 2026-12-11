@@ -1,8 +1,9 @@
 # Vault filesystem layer
 
-Статус: **атом 5.1.01 реализован**. Браузерный File System Access адаптер
-(5.1.02), Android SAF (5.1.03), индексатор/watcher (5.1.04), формат `.md`
-(5.2), миграция (5.3) и файловая экономика (5.4) ещё не реализованы.
+Статус: **атомы 5.1.01 и 5.1.02 реализованы**. Android SAF (5.1.03),
+индексатор/watcher (5.1.04), формат `.md` (5.2), миграция (5.3) и файловая
+экономика (5.4) ещё не реализованы; UI выбора папки в приложение пока не
+подключён (адаптеры — библиотечный слой, как и в 5.1.01).
 
 Модули:
 
@@ -10,7 +11,13 @@
   текста (BOM/CRLF), SHA-256 для реестра подавления эха и `MemoryVaultFs`.
 - `manifest.ts` — схема `.questlog/vault.json`, `initializeVault`, `openVault`,
   `readVaultManifest`, `writeVaultManifest`, `ensureVaultGitignore`.
-- `__tests__/fs-memory.test.ts` — контрактные тесты слоя.
+- `fs-browser.ts` — `BrowserFsaVaultFs` (5.1.02): File System Access API,
+  handle в Dexie `questlog::vault-handles`, `createWritable`, `navigator.locks`.
+- `fs-tauri.ts` — `TauriNativeVaultFs` (5.1.02): тонкий клиент команд `vault_*`.
+- `packaging/tauri/src/vault_fs.rs` — Rust-ядро моста (5.1.02): containment,
+  атомарная запись; Tauri-команды за фичей `tauri` до crate 6.3.01.
+- `__tests__/fs-memory.test.ts`, `__tests__/fs-browser.test.ts`,
+  `__tests__/fs-tauri.test.ts` — контрактные тесты слоя.
 
 ## Раскладка vault
 
@@ -101,9 +108,38 @@
 `VaultError` наследует `DomainError`, поэтому существующий `errorMessage`
 показывает безопасный текст без пути/детьей ФС.
 
+## Реальные адаптеры (5.1.02)
+
+- `BrowserFsaVaultFs`: directory handle выбирается пользователем
+  (`pickVaultDirectoryHandle`, feature detection `showDirectoryPicker`) и
+  сохраняется в отдельной Dexie DB `questlog::vault-handles` (только handle,
+  без секретов); `restoreBrowserVaultFs` восстанавливает адаптер после
+  перезапуска вкладки. Перед операциями проверяется
+  `queryPermission`/`requestPermission` (режим `read`/`readwrite`); denial →
+  `VAULT_PERMISSION_DENIED`. Запись — `createWritable({keepExistingData:false})`
+  с `abort()` при ошибке: частичные байты не публикуются, прежний файл цел.
+  `expectedMtimeMs` → `STALE_EDIT`. `withLock` — `navigator.locks`
+  (`ifAvailable`) с откатом на in-process `Set`; конкурентный захват →
+  `SYNC_BUSY`. `watch` — feature-detected `FileSystemObserver`, без него
+  no-op (полноценный watcher/indexer — 5.1.04).
+- `TauriNativeVaultFs`: команды `vault_stat`, `vault_read_text`,
+  `vault_write_atomic`, `vault_append_jsonl`, `vault_delete_file`,
+  `vault_list_files` с аргументами `{root, path, ...}`; invoke резолвится из
+  Tauri v2 globals или инжектируется (тесты), зависимость `@tauri-apps/api`
+  не требуется. Ответы валидируются runtime-проверками; строковые коды Rust
+  мапятся в `VaultError`/`DomainError`, сырой текст моста наружу не попадает.
+  `watch` пока no-op (native notify — 5.1.04), `withLock` — in-process.
+- Rust (`packaging/tauri/src/vault_fs.rs`): лексическая валидация пути +
+  `canonicalize` каждого существующего компонента префикса; симлинк наружу
+  (включая висячий) → `VAULT_INVALID_PATH` до чтения/записи. Запись:
+  `.questlog/tmp/<unique>.tmp` → `sync_all()` → `rename` поверх цели →
+  синхронизация родителя; при ошибке temp удаляется, цель не трогается.
+  Текст нормализуется (BOM срезается, CRLF/CR → LF). Команды
+  `#[tauri::command]` оформлены за фичей `tauri` (полноценный app crate —
+  6.3.01), std-ядро тестируется обычным `cargo test` без webkit/glib.
+
 ## Границы атома
 
-Слой не читает и не пишет реальный диск, не содержит Git-клиента, Dexie,
-AI-ключей и экономики. Сеть не используется. Следующий атом — 5.1.02:
-`BrowserFsaVaultFs`, `TauriNativeVaultFs` и Rust-мост с проверкой symlink
-escape.
+Нет UI выбора папки, индексатора/watcher, формата `.md`, Git-клиента,
+миграции и экономики. Сеть не используется, ключи AI/root в слой не попадают.
+Следующий атом — 5.1.03: Android SAF-мост и локальное рабочее зеркало.
