@@ -9,3 +9,54 @@
 pub mod git_bridge;
 pub mod keyring_store;
 pub mod vault_fs;
+
+/// Tauri 2 application entry (atom 6.3.01). Compiled only with the `tauri`
+/// feature so the std core stays testable without webkit/glib development
+/// libraries; the `questlog` binary target requires this feature.
+#[cfg(feature = "tauri")]
+pub mod app {
+    use crate::vault_fs;
+    #[cfg(feature = "git2")]
+    use crate::git_bridge;
+
+    #[cfg(feature = "git2")]
+    tauri::generate_handler![
+        vault_fs::vault_stat,
+        vault_fs::vault_read_text,
+        vault_fs::vault_write_atomic,
+        vault_fs::vault_read_bytes,
+        vault_fs::vault_write_bytes_atomic,
+        vault_fs::vault_append_jsonl,
+        vault_fs::vault_delete_file,
+        vault_fs::vault_list_files,
+        git_bridge::git_init,
+        git_bridge::git_clone,
+        git_bridge::git_status,
+        git_bridge::git_diff,
+        git_bridge::git_list_branches,
+        git_bridge::git_checkout_branch,
+        git_bridge::git_commit,
+        git_bridge::git_pull,
+        git_bridge::git_push,
+        git_bridge::git_resolve_conflict
+    ];
+
+    #[cfg(not(feature = "git2"))]
+    tauri::generate_handler![
+        vault_fs::vault_stat,
+        vault_fs::vault_read_text,
+        vault_fs::vault_write_atomic,
+        vault_fs::vault_read_bytes,
+        vault_fs::vault_write_bytes_atomic,
+        vault_fs::vault_append_jsonl,
+        vault_fs::vault_delete_file,
+        vault_fs::vault_list_files
+    ];
+
+    pub fn run() {
+        let builder = tauri::Builder::default().invoke_handler(handler());
+        builder
+            .run(tauri::generate_context!())
+            .expect("error while running QuestLog");
+    }
+}
