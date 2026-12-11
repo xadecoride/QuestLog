@@ -1,9 +1,9 @@
 # Vault filesystem layer
 
-Статус: **атомы 5.1.01 и 5.1.02 реализованы**. Android SAF (5.1.03),
-индексатор/watcher (5.1.04), формат `.md` (5.2), миграция (5.3) и файловая
-экономика (5.4) ещё не реализованы; UI выбора папки в приложение пока не
-подключён (адаптеры — библиотечный слой, как и в 5.1.01).
+Статус: **атомы 5.1.01–5.1.03 реализованы**. Индексатор/watcher (5.1.04),
+формат `.md` (5.2), миграция (5.3) и файловая экономика (5.4) ещё не
+реализованы; UI выбора папки в приложение пока не подключён (адаптеры —
+библиотечный слой, как и в 5.1.01).
 
 Модули:
 
@@ -16,8 +16,10 @@
 - `fs-tauri.ts` — `TauriNativeVaultFs` (5.1.02): тонкий клиент команд `vault_*`.
 - `packaging/tauri/src/vault_fs.rs` — Rust-ядро моста (5.1.02): containment,
   атомарная запись; Tauri-команды за фичей `tauri` до crate 6.3.01.
+- `fs-android-saf.ts` — `AndroidSafVaultFs` (5.1.03): двухконтурное SAF-зеркало.
+- `packaging/tauri/gen/android/.../SafBridgePlugin.kt` — Kotlin SAF-плагин (5.1.03, не компилируется до 6.3.02).
 - `__tests__/fs-memory.test.ts`, `__tests__/fs-browser.test.ts`,
-  `__tests__/fs-tauri.test.ts` — контрактные тесты слоя.
+  `__tests__/fs-tauri.test.ts`, `__tests__/fs-android-saf.test.ts` — контрактные тесты слоя.
 
 ## Раскладка vault
 
@@ -142,4 +144,20 @@
 
 Нет UI выбора папки, индексатора/watcher, формата `.md`, Git-клиента,
 миграции и экономики. Сеть не используется, ключи AI/root в слой не попадают.
-Следующий атом — 5.1.03: Android SAF-мост и локальное рабочее зеркало.
+## Android SAF и зеркало (5.1.03)
+
+- `AndroidSafVaultFs(grant, mirror, bridge)`: быстрые операции идут в локальное
+  зеркало (`VaultFs` в приватном каталоге приложения/OPFS), SAF — только
+  дельта. `SafTreeGrant {treeUri, displayName, persistedPermission}`;
+  `acquireSafTreeGrant` берёт persistable URI permission по действию пользователя.
+- Синхронизация по таблице `(relPath, safDocumentId, lastSyncedMtimeMs, sha256)`
+  (`syncTable()/importSyncTable()`; durable-персистентность — Vault-репозиторий 5.2):
+  `syncMirrorFromSaf()` тянет внешние правки/новые/удалённые документы и не
+  затирает dirty-пути (`skippedDirty`), `flushMirrorToSaf()` пакетно пишет
+  локальные изменения обратно; ошибка сохраняет dirty для повтора.
+- Отзыв прав (`persistedPermission=false` или `SecurityError` моста) →
+  `VAULT_PERMISSION_DENIED`, зеркало не удаляется. `MANAGE_EXTERNAL_STORAGE`
+  не требуется. Kotlin `SafBridgePlugin.kt` (DocumentsContract) подключается
+  к Gradle в 6.3.02 и здесь не компилируется (нет Android SDK).
+
+Следующий атом — 5.1.04: индексатор и watcher с подавлением эха.
