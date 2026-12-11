@@ -13,6 +13,7 @@ import type { WorkspaceDatabase } from "@/lib/db/database";
 import type { EntityMap, LocalIdentity, Task } from "@/lib/domain/contracts";
 import { useOfflineShell } from "@/lib/pwa";
 import { useSync } from "@/lib/sync/use-sync";
+import { legacyHttpSyncEnabled } from "@/config/features";
 import type { TaskRowProps } from "@/components/task-row";
 import { effectiveDeadline, localDay } from "@/lib/domain/task-dates";
 import { completionOnTime, habitAward, taskAward } from "@/lib/domain/task-award";
@@ -31,6 +32,7 @@ const ProjectEditor = lazy(() => import("@/components/project-editor").then((mod
 const TagEditor = lazy(() => import("@/components/project-editor").then((module) => ({ default: module.TagEditor })));
 const MoveTaskDialog = lazy(() => import("@/components/move-task-dialog").then((module) => ({ default: module.MoveTaskDialog })));
 const DataDialog = lazy(() => import("@/components/data-dialog").then((module) => ({ default: module.DataDialog })));
+const OnboardingVaultDialog = lazy(() => import("@/components/onboarding-vault-dialog").then((module) => ({ default: module.OnboardingVaultDialog })));
 const CharacterDialog = lazy(() => import("@/components/character-dialog").then((module) => ({ default: module.CharacterDialog })));
 const HabitEditor = lazy(() => import("@/components/habit-editor").then((module) => ({ default: module.HabitEditor })));
 const ShopDialog = lazy(() => import("@/components/shop-dialog").then((module) => ({ default: module.ShopDialog })));
@@ -62,7 +64,7 @@ function WorkspaceApp({ db, identity }: { db: WorkspaceDatabase; identity: Local
   const [selected, setSelected] = useState<string | null>(null), [editing, setEditing] = useState<string | null>(null);
   const [selectedHabit, setSelectedHabit] = useState<string | null>(null);
   const [openOnly, setOpenOnly] = useState(true), [paletteOpen, setPaletteOpen] = useState(false);
-  const [dialog, setDialog] = useState<{ kind: "task" | "project" | "tags" | "move" | "data" | "character" | "habit" | "shop" | "ai" | "review"; id: string | null; task?: Task; project?: EntityMap["project"]; habit?: EntityMap["habit"]; review?: AiInboxResult } | null>(null);
+  const [dialog, setDialog] = useState<{ kind: "task" | "project" | "tags" | "move" | "data" | "character" | "habit" | "shop" | "ai" | "review" | "vault"; id: string | null; task?: Task; project?: EntityMap["project"]; habit?: EntityMap["habit"]; review?: AiInboxResult } | null>(null);
   const [dragging, setDragging] = useState(false);
   const [rowLimit, setRowLimit] = useState(200);
   const [focusRequest, setFocusRequest] = useState(0), [announcement, setAnnouncement] = useState("");
@@ -176,7 +178,7 @@ function WorkspaceApp({ db, identity }: { db: WorkspaceDatabase; identity: Local
   const title = view === "project" ? currentProject?.title ?? "Проект недоступен" : viewLabels[view];
   const date = new Intl.DateTimeFormat("ru-RU", { day: "2-digit", month: "2-digit", year: "numeric" }).format(now);
   const busy = pending > 0, unavailable = !data || !!result?.error || changedWorkspace;
-  const sync = useSync(db, identity, unavailable, dialog?.kind === "data");
+  const sync = useSync(db, identity, unavailable || !legacyHttpSyncEnabled, dialog?.kind === "data");
   const readOnlyView = view === "project" && (!!currentProject?.archived_at || !!currentProject?.deleted_at || !currentProject);
   const counts = { today: visibleTasks(tasks, projects, "today", null, true, now).length, inbox: visibleTasks(tasks, projects, "inbox", null, true, now).length, log: history.length, plans: visibleTasks(tasks, projects, "plans", null, true, now).length, trash: tasks.filter((task) => task.deleted_at).length, habits: activeHabits.length };
 
@@ -214,7 +216,7 @@ function WorkspaceApp({ db, identity }: { db: WorkspaceDatabase; identity: Local
     catch (error) { setSaveError(errorMessage(error)); throw error; }
     finally { setPending((value) => value - 1); }
   }, [unavailable]);
-  function openDialog(kind: "task" | "project" | "tags" | "move" | "data" | "character" | "habit" | "shop" | "ai", id: string | null = null) {
+  function openDialog(kind: "task" | "project" | "tags" | "move" | "data" | "character" | "habit" | "shop" | "ai" | "vault", id: string | null = null) {
     dialogFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setEditing(null); setDialog({ kind, id, ...(id && (kind === "task" || kind === "move") ? { task: byId.get(id) } : {}), ...(id && kind === "project" ? { project: projectById.get(id) } : {}), ...(id && kind === "habit" ? { habit: habitById.get(id) } : {}) });
   }
@@ -337,7 +339,7 @@ function WorkspaceApp({ db, identity }: { db: WorkspaceDatabase; identity: Local
     ...(view === "habits" && activeHabit ? [{ id: "habit-details", label: "Открыть выбранную привычку", icon: FileText, group: "Действия" as const, shortcut: "D", run: () => openDialog("habit", activeHabit) }] : activeId ? [{ id: "details", label: "Открыть детали выбранной задачи", icon: FileText, group: "Действия" as const, shortcut: "D", run: () => openDialog("task", activeId) }] : []),
     { id: "ai", label: "Ввести текст в AI-инбокс", icon: Terminal, group: "Действия", run: () => { setMode("ai"); setFocusRequest((value) => value + 1); } },
   ];
-  const sidebar = { view, project: projectId, tasks, economy: data?.economy, stats, showRpg, projects: [...projects].sort(comparePosition), counts, onNavigate: navigate, onNewProject: () => openDialog("project" as const), onTags: () => openDialog("tags" as const), onAiSettings: () => openDialog("ai" as const), onProjectSettings: (id: string) => openDialog("project", id), onCreateDefaults: () => { void run(() => commands.createRecommendedStats()).then(() => setAnnouncement("Рекомендуемые характеристики созданы.")).catch(() => {}); }, onOpenCharacter: () => openDialog("character" as const), onShop: () => openDialog("shop" as const) };
+  const sidebar = { view, project: projectId, tasks, economy: data?.economy, stats, showRpg, projects: [...projects].sort(comparePosition), counts, onNavigate: navigate, onNewProject: () => openDialog("project" as const), onTags: () => openDialog("tags" as const), onAiSettings: () => openDialog("ai" as const), onVaultMode: () => openDialog("vault" as const), onProjectSettings: (id: string) => openDialog("project", id), onCreateDefaults: () => { void run(() => commands.createRecommendedStats()).then(() => setAnnouncement("Рекомендуемые характеристики созданы.")).catch(() => {}); }, onOpenCharacter: () => openDialog("character" as const), onShop: () => openDialog("shop" as const) };
   const editorTask = dialog?.kind === "task" && dialog.id ? byId.get(dialog.id) ?? dialog.task : undefined;
   const editorHabit = dialog?.kind === "habit" && dialog.id ? habitById.get(dialog.id) ?? dialog.habit : undefined;
   const storageIssue = unavailable ? <p role="alert" className="mb-3 border border-red-400/40 p-2 text-xs text-red-300">Хранилище недоступно. Черновик сохранен в открытом редакторе.<Button variant="outline" className="ml-2" onClick={() => setQueryAttempt((value) => value + 1)}>Повторить чтение</Button></p> : null;
@@ -398,6 +400,7 @@ function WorkspaceApp({ db, identity }: { db: WorkspaceDatabase; identity: Local
     {dialog?.kind === "data" ? <DataDialog db={db} identity={identity} sync={sync} busy={busy} changed={changedWorkspace} offline={offline} onClose={commonDialog.onClose} onRestoreFocus={restoreFocus} /> : null}
     {dialog?.kind === "character" ? <CharacterDialog {...commonDialog} stats={stats} preferences={{ show_rpg: showRpg, completion_feedback: feedbackEnabled }} /> : null}
       {dialog?.kind === "shop" ? <ShopDialog {...commonDialog} rewards={data?.rewards ?? []} purchases={data?.purchases ?? []} habits={habits} revisions={revisions} habitLogs={habitLogs} authoritativeHabitLogs={data?.authoritativeHabitLogs ?? []} history={history} confirmedGold={data?.economy.confirmedGold ?? 0} pendingGold={data?.economy.pendingGold ?? 0} projects={projects} now={now} /> : null}
+      {dialog?.kind === "vault" ? <OnboardingVaultDialog db={db} onClose={commonDialog.onClose} onRestoreFocus={restoreFocus} /> : null}
       {dialog?.kind === "ai" ? <AiSettingsDialog onClose={commonDialog.onClose} onRestoreFocus={restoreFocus} storageIssue={storageIssue} projects={projects} sections={sections} tags={tags} contextLoaded={!!data} /> : null}
       {dialog?.kind === "review" && dialog.review ? <AiReviewDialog result={dialog.review} projects={projects} sections={sections} tags={tags} commands={commands} busy={busy || unavailable} run={run} showRpg={showRpg} now={now} onClose={commonDialog.onClose} onRestoreFocus={restoreFocus} onAccepted={(created) => setAnnouncement(`AI-черновики сохранены: задач ${created.tasks.length}, привычек ${created.habits.length}.`)} /> : null}
     </Suspense>

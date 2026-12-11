@@ -46,7 +46,7 @@ const quick = (page: Page) => page.getByRole("textbox", { name: "Названи�
 const nav = (page: Page, label: string) => page.getByRole("navigation", { name: "Главная навигация", exact: true }).getByRole("button", { name: new RegExp(`^${label}`) }).click();
 const hud = (page: Page) => page.getByRole("region", { name: "Персонаж — уровень, опыт и характеристики", exact: true });
 const dialog = (page: Page) => page.getByRole("dialog");
-async function start(page: Page) { await page.goto(url); await expect(quick(page)).toBeEnabled(); }
+async function start(page: Page) { await page.goto(`${url}?legacyHttpSync=1`); await expect(quick(page)).toBeEnabled(); }
 async function add(page: Page, title: string) { await quick(page).fill(title); await quick(page).press("Enter"); await expect(page.getByRole("button", { name: title, exact: true })).toBeVisible(); }
 async function data(page: Page) { await page.getByRole("button", { name: "Данные и офлайн", exact: true }).click(); await expect(dialog(page)).toBeVisible(); }
 async function close(page: Page) {

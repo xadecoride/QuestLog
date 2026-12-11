@@ -80,7 +80,7 @@ test.afterEach(async () => {
 });
 
 const quick = (page: Page) => page.getByRole("textbox", { name: "Название новой задачи", exact: true });
-async function start(page: Page) { await page.goto(url); await expect(quick(page)).toBeEnabled(); }
+async function start(page: Page) { await page.goto(`${url}?legacyHttpSync=1`); await expect(quick(page)).toBeEnabled(); }
 async function data(page: Page) { await page.getByRole("button", { name: "Данные и офлайн", exact: true }).click(); await expect(page.getByRole("button", { name: "Повторить чтение ключа", exact: true })).toBeEnabled(); }
 async function close(page: Page) { await page.getByRole("button", { name: "Закрыть редактор", exact: true }).click(); await expect(page.getByRole("dialog")).toBeHidden(); }
 async function save(page: Page) { await page.getByRole("checkbox", { name: "Я сохранил копию ключа вне браузера и понимаю риск потери", exact: true }).check(); await page.getByRole("button", { name: "Сохранить ключ на устройстве", exact: true }).click(); await expect(page.getByRole("button", { name: "Проверить доступ к серверу", exact: true })).toBeEnabled(); }

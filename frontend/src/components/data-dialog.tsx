@@ -6,8 +6,10 @@ import { parseBackup, serializeBackup } from "@/lib/backup/client";
 import { MAX_BACKUP_BYTES, type LocalBackup } from "@/lib/backup/format";
 import { EditorDialog } from "./ui/editor-dialog";
 import { Button } from "./ui/button";
-import { AuthPanel } from "./auth-panel";
-import { SyncPanel } from "./sync-panel";
+import { legacyHttpSyncEnabled } from "@/config/features";
+
+const AuthPanel = lazy(() => import("./auth-panel").then((m) => ({ default: m.AuthPanel })));
+const SyncPanel = lazy(() => import("./sync-panel").then((m) => ({ default: m.SyncPanel })));
 import type { SyncView } from "@/lib/sync/use-sync";
 
 const VaultMigrationDialog = lazy(() => import("./vault-migration-dialog").then((module) => ({ default: module.VaultMigrationDialog })));
@@ -50,8 +52,10 @@ export function DataDialog({ db, identity, sync, busy, changed, offline, onClose
     finally { setWorking(false); }
   }
   return <EditorDialog title="Данные и офлайн" description="Локальное хранилище, резервная копия и версия приложения" dirty={rootDirty || !!copy && !restored} busy={blocked} onClose={onClose} onRestoreFocus={onRestoreFocus}>
-    <AuthPanel localWorkspaceId={identity.workspace_id} blocked={busy || working || syncBusy || sync.running} changed={changed} onDirty={setRootDirty} onBusy={setRootBusy} />
-    <SyncPanel db={db} identity={identity} sync={sync} blocked={busy || working || rootBusy || rootDirty} changed={changed} onBusy={setSyncBusy} />
+    {legacyHttpSyncEnabled ? <>
+      <Suspense fallback={null}><AuthPanel localWorkspaceId={identity.workspace_id} blocked={busy || working || syncBusy || sync.running} changed={changed} onDirty={setRootDirty} onBusy={setRootBusy} /></Suspense>
+      <Suspense fallback={null}><SyncPanel db={db} identity={identity} sync={sync} blocked={busy || working || rootBusy || rootDirty} changed={changed} onBusy={setSyncBusy} /></Suspense>
+    </> : null}
     <section className="space-y-3 border-b pb-4"><h2 className="text-sm">Локальный Vault (Markdown)</h2><p className="text-xs text-muted-foreground">Одноразовый перенос задач, истории и подтверждённой экономики в пустую папку с файлами <span className="font-mono">.md</span>. Исходная база только читается и остаётся на месте; ключ AI и очередь старой синхронизации не копируются.</p><Button variant="outline" disabled={blocked} onClick={() => setVaultMigrationOpen(true)}>Перенести в Vault…</Button></section>
     <section className="space-y-3 border-b pb-4"><h2 className="text-sm">Резервная копия</h2><p className="text-xs text-muted-foreground">Файл содержит задачи, историю и всю очередь изменений. Он не зашифрован: текст может содержать секреты. Храните копию приватно. Скачивание нужно завершить в браузере.</p>
       <Button variant="outline" disabled={blocked} onClick={() => void act(async () => {

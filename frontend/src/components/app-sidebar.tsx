@@ -1,9 +1,12 @@
 import { useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { CalendarDays, History, Inbox, KeyRound, PanelLeft, Plus, Repeat, ShoppingBag, Sun, Tags, Trash2, X, type LucideIcon } from "lucide-react";
+import { CalendarDays, FolderOpen, History, Inbox, KeyRound, PanelLeft, Plus, Repeat, ShoppingBag, Sun, Tags, Trash2, X, type LucideIcon } from "lucide-react";
 import { CharacterHud } from "@/components/character-hud";
 import { GitPanel } from "@/components/git-panel";
-import { HealthStatus } from "@/components/health-status";
+import { lazy, Suspense } from "react";
+import { legacyHttpSyncEnabled } from "@/config/features";
+
+const HealthStatus = lazy(() => import("@/components/health-status").then((m) => ({ default: m.HealthStatus })));
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import type { WorkspaceView } from "@/lib/ui-workspace";
@@ -21,7 +24,7 @@ type SidebarProps = {
   counts: Partial<Record<WorkspaceView, number>>;
   onNavigate: (view: WorkspaceView, project?: string) => void;
   onNewProject: () => void; onTags: () => void; onProjectSettings: (id: string) => void;
-  onCreateDefaults: () => void; onOpenCharacter: () => void; onShop: () => void; onAiSettings: () => void;
+  onCreateDefaults: () => void; onOpenCharacter: () => void; onShop: () => void; onAiSettings: () => void; onVaultMode?: () => void;
 };
 
 const navigation: Array<{ view: WorkspaceView; label: string; icon: LucideIcon; key: string }> = [
@@ -42,7 +45,7 @@ export function Brand() {
   );
 }
 
-function SidebarContent({ view, project, tasks, projects, counts, economy, stats, showRpg, onNavigate, onNewProject, onTags, onProjectSettings, onCreateDefaults, onOpenCharacter, onShop, onAiSettings, mobileClose }: SidebarProps & { mobileClose?: () => void }) {
+function SidebarContent({ view, project, tasks, projects, counts, economy, stats, showRpg, onNavigate, onNewProject, onTags, onProjectSettings, onCreateDefaults, onOpenCharacter, onShop, onAiSettings, onVaultMode, mobileClose }: SidebarProps & { mobileClose?: () => void }) {
   return (
     <>
       <div className="flex h-10 shrink-0 items-center justify-between border-b px-4 max-sm:h-12">
@@ -74,8 +77,9 @@ function SidebarContent({ view, project, tasks, projects, counts, economy, stats
       </nav>
       <button type="button" className="mt-4 flex h-8 w-full items-center gap-2 px-4 text-xs text-muted-foreground hover:bg-muted max-sm:h-11" onClick={onTags}><Tags className="size-3.5" aria-hidden="true" />Теги</button>
       <button type="button" className="flex h-8 w-full items-center gap-2 px-4 text-xs text-muted-foreground hover:bg-muted max-sm:h-11" onClick={onAiSettings}><KeyRound className="size-3.5" aria-hidden="true" />AI и ключи</button>
+      {onVaultMode ? <button type="button" className="flex h-8 w-full items-center gap-2 px-4 text-xs text-muted-foreground hover:bg-muted max-sm:h-11" onClick={onVaultMode}><FolderOpen className="size-3.5" aria-hidden="true" />Vault Mode</button> : null}
       <GitPanel /></div>
-      <div className="mt-auto border-t px-3 py-2"><HealthStatus /></div>
+      {legacyHttpSyncEnabled ? <div className="mt-auto border-t px-3 py-2"><Suspense fallback={null}><HealthStatus /></Suspense></div> : null}
     </>
   );
 }

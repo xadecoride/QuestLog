@@ -1,5 +1,7 @@
 # QuestLog
 
+> **Vault Mode (default):** tasks live in a local Markdown folder; no server or background network is required. The Go sync server + root-key auth remain available as the optional legacy profile — build the frontend with `VITE_ENABLE_LEGACY_HTTP_SYNC=true` to enable it (see `backend/README.md`). Migration of existing browser data: "Данные и офлайн" → "Перенести в Vault…" or see `MIGRATION.md`.
+
 Local-first таск-трекер с RPG-геймификацией и AI-инбоксом. Утвержденная
 архитектура, контракты, правила работы агентов и прогресс: **[CLAUDE.md](CLAUDE.md)**.
 
