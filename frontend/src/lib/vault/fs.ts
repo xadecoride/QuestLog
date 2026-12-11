@@ -99,6 +99,13 @@ export interface VaultFs {
   stat(path: string): Promise<VaultStat | null>;
   readText(path: string): Promise<string>;
   writeTextAtomic(path: string, content: string, options?: VaultWriteOptions): Promise<VaultStat>;
+  /**
+   * Binary read/write for adapters that store real bytes (Git objects).
+   * Optional: text-only adapters (SAF) leave this undefined and callers fall
+   * back to a base64 text encoding. Never applies BOM/CRLF normalization.
+   */
+  readBytes?(path: string): Promise<Uint8Array>;
+  writeBytesAtomic?(path: string, data: Uint8Array, options?: VaultWriteOptions): Promise<VaultStat>;
   appendJsonlLine(path: string, line: unknown): Promise<VaultStat>;
   deleteFile(path: string): Promise<void>;
   listFiles(path: string, options?: VaultListOptions): Promise<VaultStat[]>;
@@ -109,6 +116,22 @@ export interface VaultFs {
 interface MemoryFile {
   content: string;
   mtimeMs: number;
+  byteLength?: number;
+}
+
+function bytesToLatin1(data: Uint8Array): string {
+  let out = "";
+  const chunk = 8192;
+  for (let offset = 0; offset < data.length; offset += chunk) {
+    out += String.fromCharCode(...data.subarray(offset, offset + chunk));
+  }
+  return out;
+}
+
+function latin1ToBytes(content: string): Uint8Array {
+  const out = new Uint8Array(content.length);
+  for (let index = 0; index < content.length; index += 1) out[index] = content.charCodeAt(index) & 0xff;
+  return out;
 }
 
 /**
@@ -141,11 +164,42 @@ export class MemoryVaultFs implements VaultFs {
     const normalized = normalizeVaultPath(path);
     const file = this.files.get(normalized);
     if (!file) throw new DomainError("NOT_FOUND");
+    // Byte-written files decode as UTF-8 (binary payloads are only read back
+    // through readBytes; text reads of worktree files stay correct).
+    if (file.byteLength !== undefined) return normalizeVaultText(new TextDecoder().decode(latin1ToBytes(file.content)));
     return normalizeVaultText(file.content);
   }
 
   async writeTextAtomic(path: string, content: string, options: VaultWriteOptions = {}): Promise<VaultStat> {
     return this.writeFile(normalizeVaultPath(path), content, options);
+  }
+
+  async readBytes(path: string): Promise<Uint8Array> {
+    const normalized = normalizeVaultPath(path);
+    const file = this.files.get(normalized);
+    if (!file) throw new DomainError("NOT_FOUND");
+    // Byte-written files round-trip latin1; text-written files encode as UTF-8.
+    return file.byteLength !== undefined ? latin1ToBytes(file.content) : VAULT_TEXT_ENCODER.encode(file.content);
+  }
+
+  async writeBytesAtomic(path: string, data: Uint8Array, options: VaultWriteOptions = {}): Promise<VaultStat> {
+    const normalized = normalizeVaultPath(path);
+    if (this.pendingFailure) {
+      const failure = this.pendingFailure;
+      this.pendingFailure = null;
+      throw new VaultError(failure, normalized);
+    }
+    const existing = this.files.get(normalized);
+    if (options.expectedMtimeMs !== undefined && existing?.mtimeMs !== options.expectedMtimeMs) {
+      throw new DomainError("STALE_EDIT");
+    }
+    const mtimeMs = this.nextMtimeMs();
+    this.files.set(normalized, { content: bytesToLatin1(data), mtimeMs, byteLength: data.length });
+    this.ensureDirectories(normalized);
+    this.emit({ type: "upsert", path: normalized });
+    const stat = this.statSync(normalized);
+    if (!stat) throw new VaultError("VAULT_IO_ERROR", normalized);
+    return stat;
   }
 
   async appendJsonlLine(path: string, line: unknown): Promise<VaultStat> {
@@ -227,7 +281,7 @@ export class MemoryVaultFs implements VaultFs {
     }
     const normalized = normalizeVaultText(content);
     const mtimeMs = this.nextMtimeMs();
-    this.files.set(path, { content: normalized, mtimeMs });
+    this.files.set(path, { content: normalized, mtimeMs, byteLength: undefined });
     this.ensureDirectories(path);
     this.emit({ type: "upsert", path });
     const stat = this.statSync(path);
@@ -237,7 +291,7 @@ export class MemoryVaultFs implements VaultFs {
 
   private statSync(path: string): VaultStat | null {
     const file = this.files.get(path);
-    if (file) return { path, kind: "file", size: vaultTextByteLength(file.content), mtimeMs: file.mtimeMs };
+    if (file) return { path, kind: "file", size: file.byteLength ?? vaultTextByteLength(file.content), mtimeMs: file.mtimeMs };
     if (this.directories.has(path)) return { path, kind: "directory", size: 0, mtimeMs: 0 };
     return null;
   }

@@ -6,4 +6,6 @@
 //! and `rename`. The `#[tauri::command]` wrappers live behind the `tauri`
 //! feature until the full Tauri 2 app crate lands in 6.3.01.
 
+pub mod git_bridge;
+pub mod keyring_store;
 pub mod vault_fs;

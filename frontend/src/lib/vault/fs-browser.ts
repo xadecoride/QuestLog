@@ -16,6 +16,7 @@ import {
 
 export interface FsaFileLike {
   text(): Promise<string>;
+  arrayBuffer(): Promise<ArrayBuffer>;
   readonly size: number;
   readonly lastModified: number;
 }
@@ -265,6 +266,47 @@ export class BrowserFsaVaultFs implements VaultFs {
     } catch (error) {
       // A failed createWritable swap must never publish partial bytes:
       // abort discards the buffered content and the old file stays intact.
+      try { await writable.abort(); } catch { /* already discarded */ }
+      throw mapVaultError(error, normalized);
+    }
+    const stat = await this.stat(normalized);
+    if (!stat) throw new VaultError("VAULT_IO_ERROR", normalized);
+    return stat;
+  }
+
+  async readBytes(path: string): Promise<Uint8Array> {
+    const normalized = normalizeVaultPath(path);
+    await this.ensurePermission("read");
+    try {
+      const handle = await this.resolveFileHandle(normalized, false);
+      const file = await handle.getFile();
+      return new Uint8Array(await file.arrayBuffer());
+    } catch (error) {
+      if (isNotFound(error)) throw new DomainError("NOT_FOUND");
+      throw mapVaultError(error, normalized);
+    }
+  }
+
+  async writeBytesAtomic(path: string, data: Uint8Array, options: VaultWriteOptions = {}): Promise<VaultStat> {
+    const normalized = normalizeVaultPath(path);
+    await this.ensurePermission("readwrite");
+    if (options.expectedMtimeMs !== undefined) {
+      const current = await this.stat(normalized);
+      if (!current || current.kind !== "file" || current.mtimeMs !== options.expectedMtimeMs) {
+        throw new DomainError("STALE_EDIT");
+      }
+    }
+    let writable: FsaWritableLike;
+    try {
+      const handle = await this.resolveFileHandle(normalized, true);
+      writable = await handle.createWritable({ keepExistingData: false });
+    } catch (error) {
+      throw mapVaultError(error, normalized);
+    }
+    try {
+      await writable.write(data);
+      await writable.close();
+    } catch (error) {
       try { await writable.abort(); } catch { /* already discarded */ }
       throw mapVaultError(error, normalized);
     }

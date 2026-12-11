@@ -49,6 +49,22 @@ function parseStat(value: unknown, path: string): VaultStat {
   return { path: value.path, kind, size: value.size, mtimeMs: value.mtimeMs };
 }
 
+function bytesToBase64(data: Uint8Array): string {
+  let binary = "";
+  const chunk = 8192;
+  for (let offset = 0; offset < data.length; offset += chunk) {
+    binary += String.fromCharCode(...data.subarray(offset, offset + chunk));
+  }
+  return btoa(binary);
+}
+
+function base64ToBytes(text: string): Uint8Array {
+  const binary = atob(text);
+  const out = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) out[index] = binary.charCodeAt(index);
+  return out;
+}
+
 function resolveDefaultInvoke(): TauriInvoke | null {
   const globals = globalThis as {
     __TAURI__?: { core?: { invoke?: unknown } };
@@ -96,6 +112,24 @@ export class TauriNativeVaultFs implements VaultFs {
       root: this.rootPath,
       path: normalized,
       content,
+      ...(options.expectedMtimeMs !== undefined ? { expectedMtimeMs: options.expectedMtimeMs } : {}),
+    }, normalized);
+    return parseStat(result, normalized);
+  }
+
+  async readBytes(path: string): Promise<Uint8Array> {
+    const normalized = normalizeVaultPath(path);
+    const result = await this.call("vault_read_bytes", { root: this.rootPath, path: normalized }, normalized);
+    if (typeof result !== "string") throw new VaultError("VAULT_IO_ERROR", normalized);
+    return base64ToBytes(result);
+  }
+
+  async writeBytesAtomic(path: string, data: Uint8Array, options: VaultWriteOptions = {}): Promise<VaultStat> {
+    const normalized = normalizeVaultPath(path);
+    const result = await this.call("vault_write_bytes_atomic", {
+      root: this.rootPath,
+      path: normalized,
+      contentBase64: bytesToBase64(data),
       ...(options.expectedMtimeMs !== undefined ? { expectedMtimeMs: options.expectedMtimeMs } : {}),
     }, normalized);
     return parseStat(result, normalized);

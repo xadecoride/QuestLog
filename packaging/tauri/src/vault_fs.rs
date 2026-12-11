@@ -450,6 +450,26 @@ mod tauri_commands {
     }
 
     #[tauri::command]
+    pub fn vault_read_bytes(root: String, path: String) -> Result<String, String> {
+        super::vault_read_bytes(Path::new(&root), &path)
+            .map(|bytes| super::base64_encode(&bytes))
+            .map_err(code)
+    }
+
+    #[tauri::command]
+    pub fn vault_write_bytes_atomic(
+        root: String,
+        path: String,
+        content_base64: String,
+        expected_mtime_ms: Option<i64>,
+    ) -> Result<CommandStat, String> {
+        let data = super::base64_decode(&content_base64).map_err(code)?;
+        super::vault_write_atomic_bytes(Path::new(&root), &path, &data, expected_mtime_ms)
+            .map(CommandStat::from)
+            .map_err(code)
+    }
+
+    #[tauri::command]
     pub fn vault_append_jsonl(root: String, path: String, line: String) -> Result<CommandStat, String> {
         super::vault_append_jsonl(Path::new(&root), &path, &line).map(CommandStat::from).map_err(code)
     }
@@ -620,5 +640,98 @@ mod tests {
         let read = vault_read_text(&dir.root, "linked/x.md");
         let _ = fs::remove_dir_all(&outside_dir);
         assert_eq!(read, Err(VaultError::InvalidPath));
+    }
+}
+
+// --- Binary payloads (atom 6.1.01: Git objects must never be normalized) ---
+
+const B64_ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+pub fn base64_encode(data: &[u8]) -> String {
+    let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
+    for chunk in data.chunks(3) {
+        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
+        let n = ((b[0] as u32) << 16) | ((b[1] as u32) << 8) | b[2] as u32;
+        out.push(B64_ALPHABET[(n >> 18) as usize & 63] as char);
+        out.push(B64_ALPHABET[(n >> 12) as usize & 63] as char);
+        out.push(if chunk.len() > 1 { B64_ALPHABET[(n >> 6) as usize & 63] as char } else { '=' });
+        out.push(if chunk.len() > 2 { B64_ALPHABET[n as usize & 63] as char } else { '=' });
+    }
+    out
+}
+
+pub fn base64_decode(text: &str) -> VaultResult<Vec<u8>> {
+    let mut table = [255u8; 256];
+    for (i, &c) in B64_ALPHABET.iter().enumerate() {
+        table[c as usize] = i as u8;
+    }
+    let mut out: Vec<u8> = Vec::new();
+    let mut buffer: u32 = 0;
+    let mut bits = 0u32;
+    for &byte in text.as_bytes() {
+        if byte == b'=' {
+            break;
+        }
+        let value = table[byte as usize];
+        if value == 255 {
+            return Err(VaultError::IoError);
+        }
+        buffer = (buffer << 6) | value as u32;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((buffer >> bits) as u8);
+        }
+    }
+    Ok(out)
+}
+
+pub fn vault_read_bytes(root: &Path, relative: &str) -> VaultResult<Vec<u8>> {
+    let normalized = normalize_vault_path(relative)?;
+    let absolute = resolve_inside_root(root, &normalized)?;
+    fs::read(&absolute).map_err(VaultError::from)
+}
+
+fn write_tmp_then_rename_bytes(tmp: &Path, target: &Path, data: &[u8]) -> VaultResult<()> {
+    let result = (|| -> VaultResult<()> {
+        let mut file = fs::File::create(tmp).map_err(VaultError::from)?;
+        file.write_all(data).map_err(VaultError::from)?;
+        file.sync_all().map_err(VaultError::from)?;
+        drop(file);
+        fs::rename(tmp, target).map_err(VaultError::from)?;
+        sync_parent_dir(target);
+        Ok(())
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(tmp);
+    }
+    result
+}
+
+pub fn vault_write_atomic_bytes(
+    root: &Path,
+    relative: &str,
+    data: &[u8],
+    expected_mtime_ms: Option<i64>,
+) -> VaultResult<VaultStat> {
+    let normalized = normalize_vault_path(relative)?;
+    let absolute = resolve_inside_root(root, &normalized)?;
+    if let Some(expected) = expected_mtime_ms {
+        match stat_absolute(&absolute, &normalized)? {
+            Some(current) if current.kind == VaultEntryKind::File && current.mtime_ms == expected => {}
+            _ => return Err(VaultError::StaleEdit),
+        }
+    }
+    if let Some(parent) = absolute.parent() {
+        fs::create_dir_all(parent).map_err(VaultError::from)?;
+    }
+    let tmp_dir = root.join(".questlog").join("tmp");
+    fs::create_dir_all(&tmp_dir).map_err(VaultError::from)?;
+    let tmp = unique_temp_path(root);
+    let absolute = resolve_inside_root(root, &normalized)?;
+    write_tmp_then_rename_bytes(&tmp, &absolute, data)?;
+    match stat_absolute(&absolute, &normalized)? {
+        Some(stat) => Ok(stat),
+        None => Err(VaultError::IoError),
     }
 }

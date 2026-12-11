@@ -4,6 +4,7 @@ export type DomainErrorCode = "NOT_FOUND" | "WORKSPACE_MISMATCH" | "DELETED" | "
   "INSUFFICIENT_FUNDS" | "REWARD_DISABLED" | "NO_SHIELD" | "DUPLICATE_ID" | "ECONOMY_OVERFLOW" |
   "VAULT_NOT_OPEN" | "VAULT_INVALID_PATH" | "VAULT_IO_ERROR" | "VAULT_PERMISSION_DENIED" | "VAULT_SCHEMA_UNSUPPORTED" | "VAULT_LOCKED" | "SYNC_BUSY" |
   "VAULT_INVALID_FRONTMATTER" | "VAULT_CONFLICT_MARKERS" | "VAULT_TARGET_NOT_EMPTY" | "VAULT_ECONOMY_MISMATCH" |
+  "GIT_SECRET_DETECTED" | "GIT_NOT_REPO" | "GIT_IO_ERROR" | "GIT_AUTH_REQUIRED" | "GIT_CONFLICT" |
   "AI_STORAGE_ERROR" | "AI_INVALID_SETTINGS" | "AI_NOT_CONFIGURED" | "AI_NETWORK_ERROR" | "AI_TIMEOUT" |
   "AI_CANCELLED" | "AI_UNAUTHORIZED" | "AI_RATE_LIMITED" | "AI_PROVIDER_ERROR" | "AI_INVALID_RESPONSE" |
   "AI_PROVIDER_UNSUPPORTED" | "AI_CONSENT_REQUIRED" | "AI_INVALID_REQUEST" | "AI_OLLAMA_UNREACHABLE" | "AI_CONTEXT_TOO_LARGE" |
@@ -25,5 +26,14 @@ export class VaultError extends DomainError {
   constructor(code: VaultErrorCode, readonly path?: string) {
     super(code);
     this.name = "VaultError";
+  }
+}
+
+export type GitErrorCode = "GIT_SECRET_DETECTED" | "GIT_NOT_REPO" | "GIT_IO_ERROR" | "GIT_AUTH_REQUIRED" | "GIT_CONFLICT";
+
+export class GitError extends DomainError {
+  constructor(code: GitErrorCode, readonly path?: string) {
+    super(code);
+    this.name = "GitError";
   }
 }

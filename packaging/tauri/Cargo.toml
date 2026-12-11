@@ -14,8 +14,14 @@ default = []
 # vault_fs.rs are compiled only with this feature so the std core stays
 # testable with plain `cargo test` (no system webkit/glib needed).
 tauri = ["dep:tauri", "dep:serde", "dep:serde_json"]
+# Native git2 bridge (atom 6.1.01): vendored libgit2 without https/ssh in
+# this environment (no openssl headers); network features join in 6.3.01.
+git2 = ["dep:git2", "dep:serde_json"]
+os-secrets = ["dep:keyring"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"], optional = true }
 serde_json = { version = "1", optional = true }
 tauri = { version = "2", optional = true }
+git2 = { version = "0.20", default-features = false, features = ["vendored-libgit2"], optional = true }
+keyring = { version = "3", optional = true }
