@@ -1,0 +1,233 @@
+name: Release
+
+# Atom 6.3.03: build all five install artifacts (.deb/.rpm/.AppImage/.exe/.apk),
+# smoke-check each package header, publish SHA256SUMS.txt + GitHub Release.
+# All third-party actions are pinned to full 40-char commit SHAs; the only job
+# with contents:write is publish-release, gated to tag pushes.
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify (typecheck, lint, tests, browser, Go legacy)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run test
+      - run: npm run build
+      - run: npm audit --audit-level=moderate
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - run: npx playwright install --with-deps chromium
+        working-directory: frontend
+      - run: npm run test:browser
+      - run: go -C backend test ./...
+      - run: go -C backend vet ./...
+      - run: go -C backend test -race ./...
+      - run: cargo test --manifest-path packaging/tauri/Cargo.toml
+      - run: cargo test --manifest-path packaging/tauri/Cargo.toml --features git2
+
+  build-linux:
+    name: Build Linux (.deb/.rpm/.AppImage)
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
+          targets: x86_64-unknown-linux-gnu
+      - name: Install Tauri Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libsoup-3.0-dev libgtk-3-dev librsvg2-dev patchelf libssl-dev file rpm
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/bin
+          key: tauri-cli-v2-${{ runner.os }}
+      - run: command -v cargo-tauri >/dev/null 2>&1 || cargo install tauri-cli --version "^2" --locked
+      - run: npm ci
+      - run: npm run --workspace @questlog/frontend build
+      - name: Build deb/rpm/AppImage
+        working-directory: packaging/tauri
+        run: cargo tauri build --target x86_64-unknown-linux-gnu --bundles deb,rpm,appimage --features tauri,git2
+      - name: Smoke-check package headers
+        shell: bash
+        run: |
+          set -euo pipefail
+          bundle=packaging/tauri/target/x86_64-unknown-linux-gnu/release/bundle
+          deb=$(find "$bundle/deb" -name '*.deb' | head -1)
+          rpm=$(find "$bundle/rpm" -name '*.rpm' | head -1)
+          appimage=$(find "$bundle/appimage" -name '*.AppImage' | head -1)
+          test -n "$deb" && test -n "$rpm" && test -n "$appimage"
+          dpkg-deb --info "$deb" | grep -q "Package: questlog"
+          rpm -qip "$rpm" | grep -qi "^Name"
+          file "$appimage" | grep -q "ELF"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-bundles
+          path: packaging/tauri/target/x86_64-unknown-linux-gnu/release/bundle/**/*
+          if-no-files-found: error
+
+  build-windows:
+    name: Build Windows (.exe NSIS)
+    needs: verify
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
+          targets: x86_64-pc-windows-msvc
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/bin
+          key: tauri-cli-v2-${{ runner.os }}
+      - run: if (-not (Get-Command cargo-tauri -ErrorAction SilentlyContinue)) { cargo install tauri-cli --version "^2" --locked }
+      - run: npm ci
+      - run: npm run --workspace @questlog/frontend build
+      - name: Build NSIS installer
+        working-directory: packaging/tauri
+        run: cargo tauri build --target x86_64-pc-windows-msvc --bundles nsis --features tauri,git2
+      - name: Smoke-check PE header
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -Recurse packaging/tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis -Filter *.exe | Select-Object -First 1
+          if (-not $exe) { throw "nsis exe not found" }
+          $bytes = [System.IO.File]::ReadAllBytes($exe.FullName)[0..1]
+          $magic = -join ($bytes | ForEach-Object { [char]$_ })
+          if ($magic -ne "MZ") { throw "unexpected PE magic: $magic" }
+          Write-Host "PE header OK: $($exe.Name)"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-bundle
+          path: packaging/tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe
+          if-no-files-found: error
+
+  build-android:
+    name: Build Android (.apk arm64 + x86_64)
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+      - name: Install Android SDK packages and NDK
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
+          echo "ANDROID_NDK_HOME=$(ls -d "$ANDROID_HOME"/ndk/* | head -1)" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
+          targets: aarch64-linux-android,x86_64-linux-android
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/bin
+          key: tauri-cli-v2-${{ runner.os }}
+      - run: command -v cargo-tauri >/dev/null 2>&1 || cargo install tauri-cli --version "^2" --locked
+      - run: npm ci
+      - run: npm run --workspace @questlog/frontend build
+      - name: Build arm64 APK
+        working-directory: packaging/tauri
+        run: cargo tauri android build --target aarch64 --apk --features tauri,git2
+      - name: Build x86_64 APK (emulator)
+        working-directory: packaging/tauri
+        run: cargo tauri android build --target x86_64 --apk --features tauri,git2
+      - name: Smoke-check APK archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          find packaging/tauri/gen/android -name '*.apk' -print0 | while IFS= read -r -d '' apk; do
+            unzip -t "$apk" >/dev/null
+            test "$(stat -c%s "$apk")" -le 20971520
+          done
+          find packaging/tauri/gen/android -name '*.apk' | grep -q .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-apks
+          path: packaging/tauri/gen/android/app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [build-linux, build-windows, build-android]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Generate SHA256SUMS.txt
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum *.deb *.rpm *.AppImage *.exe *.apk > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: QuestLog ${{ github.ref_name }}
+          files: |
+            dist/*.deb
+            dist/*.rpm
+            dist/*.AppImage
+            dist/*.exe
+            dist/*.apk
+            dist/SHA256SUMS.txt
+          fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
