@@ -154,6 +154,9 @@ export function GitPanel() {
                 <Button variant="ghost" className="min-h-11 w-full justify-start text-[11px]" disabled={busy} onClick={() => { if (fs) void refresh(client, fs); }}>
                   <RefreshCw className="size-3.5" aria-hidden="true" /> Обновить статус
                 </Button>
+                <Button variant="ghost" className="min-h-11 w-full justify-start text-[11px]" disabled={busy} onClick={() => void pickFolder()}>
+                  Сменить папку
+                </Button>
               </>}
           {conflicts.length > 0
             ? <div className="space-y-1">

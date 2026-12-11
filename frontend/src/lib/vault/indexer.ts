@@ -109,14 +109,27 @@ export class VaultIndexer {
     return () => { this.listeners.delete(listener); };
   }
 
-  /** Full scan: indexes every included document, isolating corrupt ones. */
+  /**
+   * Full scan: indexes every included document, isolating corrupt ones.
+   * Reads and hashes run in bounded parallel batches (atom 6.4.02 load
+   * profile: 5000 documents cold-index within the UI budget); application
+   * remains sequential in sorted file order for deterministic rename and
+   * duplicate-id handling.
+   */
   async initialize(): Promise<VaultReadSnapshot> {
     const files = await this.fs.listFiles("", { recursive: true });
+    const included = files.filter((file) => this.include(file.path));
     const next = this.freshState();
-    for (const file of files) {
-      if (!this.include(file.path)) continue;
-      const text = await this.fs.readText(file.path);
-      await this.applyUpsertTo(next, file.path, text, file.mtimeMs);
+    const batchSize = 32;
+    for (let offset = 0; offset < included.length; offset += batchSize) {
+      const batch = included.slice(offset, offset + batchSize);
+      const loaded = await Promise.all(batch.map(async (file) => {
+        const text = await this.fs.readText(file.path);
+        return { file, text, hash: await vaultTextHash(text) };
+      }));
+      for (const { file, text, hash } of loaded) {
+        await this.applyUpsertTo(next, file.path, text, file.mtimeMs, hash);
+      }
     }
     this.commit(next);
     return this.snapshot;

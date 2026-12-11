@@ -5,6 +5,7 @@
 ## [Unreleased] 0.2.0-vault
 
 ### Added
+- Beta-hardening (6.4.02): нагрузочный профиль 5000 `.md` + 10000 строк ledger, crash-consistency атомарных записей, матрица имён файлов (кириллица/эмодзи/NTFS-safe slug ≤64), аудит отсутствия ключей/токенов в vault и `.git`, XSS-устойчивость Markdown-рендера, axe-проверки новых Vault-диалогов и 44px touch-цели, `scripts/smoke-packages.sh` для всех пяти установочных форматов.
 - Архитектурное решение `docs/adr/ADR-0001-vault-as-source-of-truth.md` и раздел `CLAUDE.md` §12 о переходе на модель локального Markdown-vault и Git-синхронизации.
 - Контракт и Zod v4 (`jitless`) схемы `frontend/src/lib/vault/schema.ts` для сериализации задач, проектов, разделов, тегов, привычек, характеристик, наград и append-only `.jsonl` журнала `rpg-v1` с сохранением пользовательских полей Obsidian.
 - Абстракция файловой системы `frontend/src/lib/vault/fs.ts`: атомарная запись через временный файл, адаптер браузерного File System Access API, мост к Tauri 2 FS, типизированная заглушка Android SAF и `MemoryVaultFs` для Vitest/Playwright.

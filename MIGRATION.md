@@ -50,3 +50,8 @@
 | `completion_estimates`, `occurrence_estimates`, локальные `pending`-покупки | `.questlog/staging/{estimates,occurrence-estimates,pending-commands}.jsonl` (gitignored) |
 | `sync_shadows`, `sync_requests`, `sync_receipts`, `questlog::credentials` (`root-key`) | Не переносятся в vault (относятся только к устаревшему HTTP-протоколу) |
 | `questlog::ai-settings`, `questlog::ai-drafts` | Остаются строго в локальном хранилище устройства, в vault не записываются |
+
+
+## Финальная граница (6.4.02)
+
+После beta-hardening миграция остаётся одноразовой и read-only со стороны источника: исходная IndexedDB и JSON-копии не изменяются и не удаляются экспортером, повторный запуск в тот же vault идемпотентен, а в чужую непустую папку завершается с `VAULT_TARGET_NOT_EMPTY` до любой записи. Подтверждённая экономика переносится в `.questlog/ledger/*.jsonl` только после полной сверки (балансы XP/Gold, per-stat XP, серии привычек, остатки щитов); неподтверждённые оценки и покупки остаются в gitignored `.questlog/staging/` и не превращаются в подтверждённое золото молча.
