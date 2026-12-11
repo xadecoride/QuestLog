@@ -21,43 +21,47 @@ pub mod app {
     use crate::git_bridge;
 
     #[cfg(feature = "git2")]
-    tauri::generate_handler![
-        vault_fs::vault_stat,
-        vault_fs::vault_read_text,
-        vault_fs::vault_write_atomic,
-        vault_fs::vault_read_bytes,
-        vault_fs::vault_write_bytes_atomic,
-        vault_fs::vault_append_jsonl,
-        vault_fs::vault_delete_file,
-        vault_fs::vault_list_files,
-        git_bridge::git_init,
-        git_bridge::git_clone,
-        git_bridge::git_status,
-        git_bridge::git_diff,
-        git_bridge::git_list_branches,
-        git_bridge::git_checkout_branch,
-        git_bridge::git_commit,
-        git_bridge::git_pull,
-        git_bridge::git_push,
-        git_bridge::git_resolve_conflict
-    ];
-
-    #[cfg(not(feature = "git2"))]
-    tauri::generate_handler![
-        vault_fs::vault_stat,
-        vault_fs::vault_read_text,
-        vault_fs::vault_write_atomic,
-        vault_fs::vault_read_bytes,
-        vault_fs::vault_write_bytes_atomic,
-        vault_fs::vault_append_jsonl,
-        vault_fs::vault_delete_file,
-        vault_fs::vault_list_files
-    ];
-
     #[cfg_attr(mobile, tauri::mobile_entry_point)]
     pub fn run() {
-        let builder = tauri::Builder::default().invoke_handler(handler());
-        builder
+        tauri::Builder::default()
+            .invoke_handler(tauri::generate_handler![
+                vault_fs::vault_stat,
+                vault_fs::vault_read_text,
+                vault_fs::vault_write_atomic,
+                vault_fs::vault_read_bytes,
+                vault_fs::vault_write_bytes_atomic,
+                vault_fs::vault_append_jsonl,
+                vault_fs::vault_delete_file,
+                vault_fs::vault_list_files,
+                git_bridge::git_init,
+                git_bridge::git_clone,
+                git_bridge::git_status,
+                git_bridge::git_diff,
+                git_bridge::git_list_branches,
+                git_bridge::git_checkout_branch,
+                git_bridge::git_commit,
+                git_bridge::git_pull,
+                git_bridge::git_push,
+                git_bridge::git_resolve_conflict
+            ])
+            .run(tauri::generate_context!())
+            .expect("error while running QuestLog");
+    }
+
+    #[cfg(not(feature = "git2"))]
+    #[cfg_attr(mobile, tauri::mobile_entry_point)]
+    pub fn run() {
+        tauri::Builder::default()
+            .invoke_handler(tauri::generate_handler![
+                vault_fs::vault_stat,
+                vault_fs::vault_read_text,
+                vault_fs::vault_write_atomic,
+                vault_fs::vault_read_bytes,
+                vault_fs::vault_write_bytes_atomic,
+                vault_fs::vault_append_jsonl,
+                vault_fs::vault_delete_file,
+                vault_fs::vault_list_files
+            ])
             .run(tauri::generate_context!())
             .expect("error while running QuestLog");
     }
