@@ -3,6 +3,7 @@ import defaultHttp from "isomorphic-git/http/web";
 import { DomainError, GitError } from "../domain/errors";
 import type { VaultFs } from "../vault/fs";
 import { ensureVaultGitignore } from "../vault/manifest";
+import { hasConflictMarkers } from "../vault/frontmatter";
 import {
   assertNoSecrets, type GitClient, type GitCloneOptions, type GitCommitOptions,
   type GitConflictInfo, type GitConflictResolution, type GitFileDiff, type GitStatusResult,
@@ -296,6 +297,7 @@ export class IsomorphicGitClient implements GitClient {
 
   async status(): Promise<GitStatusResult> {
     try {
+      if (!(await this.fs.exists(".git/HEAD"))) throw new GitError("GIT_NOT_REPO");
       const rows = await git.statusMatrix(this.args() as never) as Array<[string, number, number, number]>;
       const staged: string[] = [];
       const unstaged: string[] = [];
@@ -528,7 +530,16 @@ export class IsomorphicGitClient implements GitClient {
 
   async listConflicts(): Promise<GitConflictInfo[]> {
     const state = await this.status();
-    return state.conflicts.map((path) => ({ path, kind: conflictKind(path) }));
+    const paths = new Set(state.conflicts);
+    // Conflict markers left in a worktree file (e.g. after a manual merge)
+    // are surfaced even without a merge in progress, without breaking reads.
+    for (const file of await this.fs.listFiles("", { recursive: true })) {
+      if (!file.path.endsWith(".md")) continue;
+      try {
+        if (hasConflictMarkers(await this.fs.readText(file.path))) paths.add(file.path);
+      } catch { /* unreadable files stay diagnostics, not conflicts */ }
+    }
+    return [...paths].sort().map((path) => ({ path, kind: conflictKind(path) }));
   }
 
   async resolveConflict(path: string, resolution: GitConflictResolution, content?: string): Promise<void> {

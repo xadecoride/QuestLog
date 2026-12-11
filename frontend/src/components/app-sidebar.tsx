@@ -2,6 +2,7 @@ import { useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { CalendarDays, History, Inbox, KeyRound, PanelLeft, Plus, Repeat, ShoppingBag, Sun, Tags, Trash2, X, type LucideIcon } from "lucide-react";
 import { CharacterHud } from "@/components/character-hud";
+import { GitPanel } from "@/components/git-panel";
 import { HealthStatus } from "@/components/health-status";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
@@ -72,7 +73,8 @@ function SidebarContent({ view, project, tasks, projects, counts, economy, stats
         {projects.some((item) => item.archived_at || item.deleted_at) ? <details className="mt-3 text-xs text-muted-foreground"><summary className="min-h-8 cursor-pointer px-2 py-2 max-sm:min-h-11">Архив / удаленные проекты</summary>{projects.filter((item) => item.archived_at || item.deleted_at).map((item) => <div key={item.id} className="flex"><button className="h-8 min-w-0 flex-1 truncate px-2 text-left max-sm:h-11" onClick={() => item.deleted_at ? onProjectSettings(item.id) : onNavigate("project", item.id)}>{item.title}</button><Button variant="ghost" className="max-sm:h-11" onClick={() => onProjectSettings(item.id)} aria-label={`Настройки: ${item.title}`}>…</Button></div>)}</details> : null}
       </nav>
       <button type="button" className="mt-4 flex h-8 w-full items-center gap-2 px-4 text-xs text-muted-foreground hover:bg-muted max-sm:h-11" onClick={onTags}><Tags className="size-3.5" aria-hidden="true" />Теги</button>
-      <button type="button" className="flex h-8 w-full items-center gap-2 px-4 text-xs text-muted-foreground hover:bg-muted max-sm:h-11" onClick={onAiSettings}><KeyRound className="size-3.5" aria-hidden="true" />AI и ключи</button></div>
+      <button type="button" className="flex h-8 w-full items-center gap-2 px-4 text-xs text-muted-foreground hover:bg-muted max-sm:h-11" onClick={onAiSettings}><KeyRound className="size-3.5" aria-hidden="true" />AI и ключи</button>
+      <GitPanel /></div>
       <div className="mt-auto border-t px-3 py-2"><HealthStatus /></div>
     </>
   );
