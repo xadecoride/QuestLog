@@ -16,6 +16,7 @@ import { streakCount } from "../domain/habit-progress";
 import { validateOccurrence } from "../domain/recurrence";
 import { buildAiContext } from "../ai/prompt";
 import { acceptAiDraftsSchema, orderedReviewDrafts, revalidateReview, type AcceptAiDraftsInput, type AcceptAiDraftsResult } from "../ai/review";
+import type { VaultRepository } from "../vault/repository";
 type Patch = Record<string, unknown>;
 
 /**
@@ -685,4 +686,24 @@ export class LocalCommands {
     acceptance.catch(() => { if (acceptMemo.get(key) === acceptance) acceptMemo.delete(key); });
     return acceptance;
   }
+}
+
+/**
+ * Vault-backed entity commands (atom 5.2.02, additive). Mirrors the
+ * create/update/delete/restore/move surface of `LocalCommands` for the seven
+ * entity kinds over `VaultRepository` (journal transactions, trash/restore,
+ * protectParent, ARCHIVED/HAS_REFERENCES/tree rules). `LocalCommands` itself
+ * is untouched: the application keeps using Dexie until the storage switch
+ * that follows migration (5.3) and the file economy (5.4).
+ */
+export function createVaultCommands(repo: VaultRepository) {
+  return {
+    create: <K extends EntityType>(kind: K, input: Record<string, unknown>) => repo.create(kind, input),
+    update: <K extends EntityType>(kind: K, id: string, patch: Record<string, unknown>) => repo.update(kind, id, patch),
+    delete: (kind: EntityType, id: string) => repo.delete(kind, id),
+    restore: (kind: EntityType, id: string) => repo.restore(kind, id),
+    moveTask: (id: string, placement: { project_id: string | null; section_id: string | null; parent_task_id: string | null }, sortKey?: string) =>
+      repo.moveTask(id, placement, sortKey),
+    transaction: (run: Parameters<VaultRepository["transaction"]>[0]) => repo.transaction(run),
+  };
 }

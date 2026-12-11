@@ -1,9 +1,9 @@
 # Vault filesystem layer
 
-Статус: **атомы 5.1.01–5.2.01 реализованы**. Транзакционный репозиторий (5.2.02),
-миграция (5.3) и файловая экономика (5.4) ещё не реализованы; UI выбора папки и
-Vault-чтение в приложение пока не подключены (5.2.02), адаптеры, индексатор и
-codec — библиотечный слой.
+Статус: **атомы 5.1.01–5.2.02 реализованы**. Миграция (5.3) и файловая
+экономика (5.4) ещё не реализованы; UI выбора папки и Vault-чтение в приложение
+пока не подключены, приложение остаётся на Dexie; адаптеры, индексатор, codec и
+репозиторий — библиотечный слой.
 
 Модули:
 
@@ -23,9 +23,11 @@ codec — библиотечный слой.
 - `schema.ts` — `vaultFrontmatterSchema` (дискриминированное объединение по `type`), порядок ключей (5.2.01).
 - `frontmatter.ts` — детерминированный codec YAML+Markdown, round-trip, extra-поля, конфликт-маркеры, зеркало тегов (5.2.01).
 - `slug.ts` — имена файлов `<slug>--<id8>.md`, stats по ключу, character path (5.2.01).
+- `repository.ts` — `VaultRepository`/`VaultTransaction`, журнал намерений, recovery, команды сущностей (5.2.02).
 - `__tests__/fs-memory.test.ts`, `__tests__/fs-browser.test.ts`,
   `__tests__/fs-tauri.test.ts`, `__tests__/fs-android-saf.test.ts`,
-  `__tests__/indexer-watcher.test.ts`, `__tests__/schema-roundtrip.test.ts` — контрактные тесты слоя.
+  `__tests__/indexer-watcher.test.ts`, `__tests__/schema-roundtrip.test.ts`,
+  `__tests__/repository-commands.test.ts` — контрактные тесты слоя.
 
 ## Раскладка vault
 
@@ -189,4 +191,11 @@ codec — библиотечный слой.
 - Отказы: `ql_schema !== 1`, битый YAML, неизвестный type, `due_date+due_at`, recurring+scheduled, битый rrule → `VAULT_INVALID_FRONTMATTER`; маркеры `<<<<<<<`/`=======`/`>>>>>>>` → `VAULT_CONFLICT_MARKERS`.
 - `entityToVaultDocument`/`vaultDocumentToEntity(ctx)` для всех типов; `reconcileTagMirror` для двустороннего `tag_ids`/`tags`; slug ≤64 code points, stats — `stats/<key>.md`, character — `.questlog/character.md`.
 
-Следующий атом — 5.2.02: транзакционный Vault-репозиторий поверх команд.
+## Репозиторий и транзакции (5.2.02)
+
+- `VaultRepository.open(fs, {deviceId})`: манифест → `recoverInterruptedTransaction` → индексатор с кодеком 5.2.01.
+- `VaultTransaction`: prepare (валидация + protectParent + журнал `.questlog/staging/tx-journal.json`) → apply по журналу; ошибка apply → откат по `previous_body`; crash после prepare → recovery докатывает идемпотентно при открытии.
+- Команды: generic create/update/delete/restore для 7 типов + `moveTask` с потомками (фабрика `createVaultCommands` в `application/commands.ts`); правила ARCHIVED/HAS_REFERENCES/depth≤3/циклы/FK, delete→trash, restore; update не переименовывает файл.
+- Приложение пока на Dexie: переключение — после миграции (5.3) и экономики (5.4).
+
+Следующий атом — 5.3.01: одноразовый экспортер Dexie/backup → Vault.
