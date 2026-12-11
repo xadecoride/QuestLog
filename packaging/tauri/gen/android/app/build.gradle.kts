@@ -17,8 +17,20 @@ android {
         versionCode = 1
         versionName = "0.1.0"
 
-        ndk {
-            abiFilters += listOf("arm64-v8a", "x86_64")
+    }
+    flavorDimensions += "abi"
+    productFlavors {
+        create("universal") {
+            dimension = "abi"
+            ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        }
+        create("arm64-v8a") {
+            dimension = "abi"
+            ndk { abiFilters += listOf("arm64-v8a") }
+        }
+        create("x86_64") {
+            dimension = "abi"
+            ndk { abiFilters += listOf("x86_64") }
         }
     }
 
