@@ -129,6 +129,7 @@ interface StagedEntity {
 
 export class VaultTransaction {
   private readonly staged = new Map<string, StagedEntity>();
+  private readonly stagedAppends = new Map<string, unknown[]>();
   private preparedJournal: TxJournal | null = null;
 
   constructor(private readonly repo: VaultRepository) {}
@@ -139,6 +140,22 @@ export class VaultTransaction {
     return this;
   }
 
+  /** Stages a create through the same input schemas/defaults as VaultRepository.create. */
+  create<K extends VaultRepositoryKind>(kind: K, input: Record<string, unknown>): EntityMap[K] {
+    const parsed = createSchemas[kind].parse(input) as Record<string, unknown>;
+    const entity = this.repo.buildCreateEntity(kind, parsed);
+    this.upsert(entity as AnyEntity);
+    return entity;
+  }
+
+  /** Stages JSONL appends that become part of the same intent journal. */
+  stageAppendJsonl(path: string, row: unknown): this {
+    const rows = this.stagedAppends.get(path) ?? [];
+    rows.push(row);
+    this.stagedAppends.set(path, rows);
+    return this;
+  }
+
   delete(kind: VaultRepositoryKind, id: string): this {
     this.staged.set(`${kind}:${id}`, { kind, id, entity: null });
     return this;
@@ -146,7 +163,7 @@ export class VaultTransaction {
 
   /** Validates, expands protectParent, and writes the intent journal. */
   async prepare(): Promise<TxJournal> {
-    this.preparedJournal = await this.repo.prepareTransaction(this.staged);
+    this.preparedJournal = await this.repo.prepareTransaction(this.staged, this.stagedAppends);
     return this.preparedJournal;
   }
 
@@ -260,7 +277,7 @@ export class VaultRepository {
     return { at: this.now() };
   }
 
-  private buildEntity<K extends VaultRepositoryKind>(kind: K, input: Record<string, unknown>): EntityMap[K] {
+  buildCreateEntity<K extends VaultRepositoryKind>(kind: K, input: Record<string, unknown>): EntityMap[K] {
     const at = this.stamp().at;
     const base = {
       id: newId(), workspace_id: this.workspaceId, created_at: at, updated_at: at,
@@ -292,7 +309,7 @@ export class VaultRepository {
 
   async create<K extends VaultRepositoryKind>(kind: K, input: Record<string, unknown>): Promise<EntityMap[K]> {
     const parsedInput = createSchemas[kind].parse(input) as Record<string, unknown>;
-    const entity = this.buildEntity(kind, parsedInput);
+    const entity = this.buildCreateEntity(kind, parsedInput);
     const tx = this.begin();
     tx.upsert(entity as AnyEntity);
     await tx.commit();
@@ -382,7 +399,7 @@ export class VaultRepository {
   }
 
   /** @internal Phase 1 of VaultTransaction: validate + expand + journal. */
-  async prepareTransaction(staged: Map<string, StagedEntity>): Promise<TxJournal> {
+  async prepareTransaction(staged: Map<string, StagedEntity>, stagedAppends: Map<string, unknown[]> = new Map()): Promise<TxJournal> {
     const state = this.mergedState(staged);
     validateMergedState(state, staged, this.collections());
     const entries: JournalEntry[] = [];
@@ -420,6 +437,16 @@ export class VaultRepository {
         next_body: text,
       });
     }
+    for (const [path, rows] of stagedAppends) {
+      const previous = await readTextOrNull(this.fs, path);
+      const prefix = previous === null || previous === "" || previous.endsWith("\n") ? (previous ?? "") : `${previous}\n`;
+      entries.push({
+        path,
+        action: "write",
+        previous_body: previous,
+        next_body: `${prefix}${rows.map((row) => JSON.stringify(row)).join("\n")}\n`,
+      });
+    }
     const journal: TxJournal = txJournalSchema.parse({
       tx_id: newId(), created_at: this.stamp().at, entries,
     });
@@ -436,7 +463,10 @@ export class VaultRepository {
     addAll("task", collections.task); addAll("project", collections.project); addAll("section", collections.section);
     addAll("tag", collections.tag); addAll("habit", collections.habit); addAll("reward", collections.reward);
     addAll("character_stat", collections.character_stat);
-    // protectParent expansion before validation.
+    for (const change of staged.values()) {
+      if (change.entity) byKindAndId.set(`${change.kind}:${change.id}`, change.entity);
+    }
+    // protectParent expansion before validation (parents may be staged creates).
     for (const change of staged.values()) {
       if (change.kind === "task" && change.entity) {
         const task = change.entity as EntityMap["task"];
