@@ -1,9 +1,8 @@
 # Vault filesystem layer
 
-Статус: **атомы 5.1.01–5.2.02 реализованы**. Миграция (5.3) и файловая
-экономика (5.4) ещё не реализованы; UI выбора папки и Vault-чтение в приложение
-пока не подключены, приложение остаётся на Dexie; адаптеры, индексатор, codec и
-репозиторий — библиотечный слой.
+Статус: **атомы 5.1.01–5.3.01 реализованы**. Файловая экономика (5.4) ещё не
+реализована; приложение остаётся на Dexie (переключение — после 5.4/6.1), но
+мастер миграции Dexie/backup → Vault уже доступен из «Данные и офлайн».
 
 Модули:
 
@@ -24,6 +23,7 @@
 - `frontmatter.ts` — детерминированный codec YAML+Markdown, round-trip, extra-поля, конфликт-маркеры, зеркало тегов (5.2.01).
 - `slug.ts` — имена файлов `<slug>--<id8>.md`, stats по ключу, character path (5.2.01).
 - `repository.ts` — `VaultRepository`/`VaultTransaction`, журнал намерений, recovery, команды сущностей (5.2.02).
+- `migrate.ts` — одноразовый экспортер Dexie/backup → Vault с верификацией экономики (5.3.01); UI — `vault-migration-dialog.tsx`.
 - `__tests__/fs-memory.test.ts`, `__tests__/fs-browser.test.ts`,
   `__tests__/fs-tauri.test.ts`, `__tests__/fs-android-saf.test.ts`,
   `__tests__/indexer-watcher.test.ts`, `__tests__/schema-roundtrip.test.ts`,
@@ -198,4 +198,11 @@
 - Команды: generic create/update/delete/restore для 7 типов + `moveTask` с потомками (фабрика `createVaultCommands` в `application/commands.ts`); правила ARCHIVED/HAS_REFERENCES/depth≤3/циклы/FK, delete→trash, restore; update не переименовывает файл.
 - Приложение пока на Dexie: переключение — после миграции (5.3) и экономики (5.4).
 
-Следующий атом — 5.3.01: одноразовый экспортер Dexie/backup → Vault.
+## Миграция (5.3.01)
+
+- `migrateDexieWorkspaceToVault(db, target)` (read-only) и `migrateJsonBackupToVault(raw, target)` (форматы 1..6 через `validateBackup`).
+- Приёмник только пустой (кроме `.DS_Store`) или тот же `vault_id`; иначе `VAULT_TARGET_NOT_EMPTY`.
+- Confirmed economy → `.questlog/ledger/*.jsonl`, pending → `.questlog/staging/*.jsonl`, tombstones → trash; authoritative дедуплицирует локальные копии.
+- Верификация до записи: totals XP/Gold, per-stat XP, `validateEconomy`, пересчёт серий; отчёт `VaultMigrationReport`. BYOK/root/очереди не копируются.
+
+Следующий атом — 5.4.01: файловый RPG-движок с двухфазным подтверждением.

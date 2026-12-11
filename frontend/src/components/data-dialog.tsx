@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import type { LocalIdentity } from "@/lib/domain/contracts";
 import type { WorkspaceDatabase } from "@/lib/db/database";
 import { exportLocalBackup, restoreLocalBackup, selectLocalIdentity } from "@/lib/application/backup";
@@ -9,6 +9,8 @@ import { Button } from "./ui/button";
 import { AuthPanel } from "./auth-panel";
 import { SyncPanel } from "./sync-panel";
 import type { SyncView } from "@/lib/sync/use-sync";
+
+const VaultMigrationDialog = lazy(() => import("./vault-migration-dialog").then((module) => ({ default: module.VaultMigrationDialog })));
 
 async function readStorage() {
   const [persisted, value] = await Promise.all([navigator.storage?.persisted?.(), navigator.storage?.estimate?.()]);
@@ -33,6 +35,7 @@ export function DataDialog({ db, identity, sync, busy, changed, offline, onClose
   const [copy, setCopy] = useState<LocalBackup | null>(null), [restored, setRestored] = useState(false);
   const [persistence, setPersistence] = useState("Проверка…"), [estimate, setEstimate] = useState(""), [reloadConfirm, setReloadConfirm] = useState(false);
   const [rootDirty, setRootDirty] = useState(false), [rootBusy, setRootBusy] = useState(false), [syncBusy, setSyncBusy] = useState(false);
+  const [vaultMigrationOpen, setVaultMigrationOpen] = useState(false);
   const blocked = busy || working || rootBusy || syncBusy || sync.running;
   async function storage() {
     try {
@@ -49,6 +52,7 @@ export function DataDialog({ db, identity, sync, busy, changed, offline, onClose
   return <EditorDialog title="Данные и офлайн" description="Локальное хранилище, резервная копия и версия приложения" dirty={rootDirty || !!copy && !restored} busy={blocked} onClose={onClose} onRestoreFocus={onRestoreFocus}>
     <AuthPanel localWorkspaceId={identity.workspace_id} blocked={busy || working || syncBusy || sync.running} changed={changed} onDirty={setRootDirty} onBusy={setRootBusy} />
     <SyncPanel db={db} identity={identity} sync={sync} blocked={busy || working || rootBusy || rootDirty} changed={changed} onBusy={setSyncBusy} />
+    <section className="space-y-3 border-b pb-4"><h2 className="text-sm">Локальный Vault (Markdown)</h2><p className="text-xs text-muted-foreground">Одноразовый перенос задач, истории и подтверждённой экономики в пустую папку с файлами <span className="font-mono">.md</span>. Исходная база только читается и остаётся на месте; ключ AI и очередь старой синхронизации не копируются.</p><Button variant="outline" disabled={blocked} onClick={() => setVaultMigrationOpen(true)}>Перенести в Vault…</Button></section>
     <section className="space-y-3 border-b pb-4"><h2 className="text-sm">Резервная копия</h2><p className="text-xs text-muted-foreground">Файл содержит задачи, историю и всю очередь изменений. Он не зашифрован: текст может содержать секреты. Храните копию приватно. Скачивание нужно завершить в браузере.</p>
       <Button variant="outline" disabled={blocked} onClick={() => void act(async () => {
         const json = await serializeBackup(await exportLocalBackup(db, identity)); const url = URL.createObjectURL(new Blob([json], { type: "application/json" }));
@@ -69,5 +73,6 @@ export function DataDialog({ db, identity, sync, busy, changed, offline, onClose
       {reloadConfirm ? <div role="alert" className="space-y-2 border-t pt-2"><p className="text-xs">Несохраненные черновики редактора, быстрого ввода, AI и несохраненный корневой ключ исчезнут. Сохраненные данные, ключ и старое пространство останутся.</p><Button variant="secondary" disabled={blocked || !!offline.waiting} onClick={() => window.location.reload()}>Перезагрузить, потеряв черновики</Button><Button variant="ghost" disabled={blocked} onClick={() => setReloadConfirm(false)}>Остаться</Button></div> : null}
     </section>
     {message ? <p role="status" className="text-xs">{message}</p> : null}{error ? <p role="alert" className="text-xs text-red-300">{error}</p> : null}
+    {vaultMigrationOpen ? <Suspense fallback={<p role="status" className="text-xs">Загрузка мастера переноса…</p>}><VaultMigrationDialog db={db} busy={blocked} onClose={() => setVaultMigrationOpen(false)} onRestoreFocus={() => setVaultMigrationOpen(false)} /></Suspense> : null}
   </EditorDialog>;
 }

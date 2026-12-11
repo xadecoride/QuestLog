@@ -120,12 +120,18 @@ function providerResponse(fixture: unknown) {
 // is a parent with one child; deleting it exercises the confirm-delete subtree
 // path and leaves exactly 2 tasks + 1 habit for Accept.
 function inboxFixture(projectId: string, tagId: string) {
+  // Tomorrow in Europe/Moscow: the on-time forecast multiplier must not
+  // depend on the calendar date the suite happens to run on.
+  const moscowToday = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Moscow" }).format(new Date());
+  const tomorrowDate = new Date(`${moscowToday}T00:00:00Z`);
+  tomorrowDate.setUTCDate(tomorrowDate.getUTCDate() + 1);
+  const dueDate = tomorrowDate.toISOString().slice(0, 10);
   return {
     schema_version: "1",
     tasks: [
-      { draft_id: "t1", title: "Отправить клиенту предложение по QuestLog", description: "", project_id: projectId, section_id: null, parent_draft_id: null, tag_ids: [tagId], priority: "high", difficulty: "hard", scheduled_date: null, due_date: null, due_at: "2026-12-04T18:00:00+03:00", timezone: "Europe/Moscow", recurrence: null },
+      { draft_id: "t1", title: "Отправить клиенту предложение по QuestLog", description: "", project_id: projectId, section_id: null, parent_draft_id: null, tag_ids: [tagId], priority: "high", difficulty: "hard", scheduled_date: null, due_date: null, due_at: `${dueDate}T18:00:00+03:00`, timezone: "Europe/Moscow", recurrence: null },
       { draft_id: "t2", title: "Собрать смету для предложения", description: "", project_id: projectId, section_id: null, parent_draft_id: "t1", tag_ids: [tagId], priority: "high", difficulty: "medium", scheduled_date: null, due_date: null, due_at: null, timezone: "Europe/Moscow", recurrence: null },
-      { draft_id: "t3", title: "Оплатить домашний интернет", description: "Сумма: 900 рублей.", project_id: null, section_id: null, parent_draft_id: null, tag_ids: [], priority: "medium", difficulty: "easy", scheduled_date: null, due_date: "2026-12-04", due_at: null, timezone: "Europe/Moscow", recurrence: null },
+      { draft_id: "t3", title: "Оплатить домашний интернет", description: "Сумма: 900 рублей.", project_id: null, section_id: null, parent_draft_id: null, tag_ids: [], priority: "medium", difficulty: "easy", scheduled_date: null, due_date: dueDate, due_at: null, timezone: "Europe/Moscow", recurrence: null },
       { draft_id: "t4", title: "Купить молоко и яйца", description: "", project_id: null, section_id: null, parent_draft_id: null, tag_ids: [], priority: "medium", difficulty: "easy", scheduled_date: null, due_date: null, due_at: null, timezone: "Europe/Moscow", recurrence: null },
     ],
     habits: [
