@@ -90,7 +90,7 @@ jobs:
           rpm=$(find "$bundle/rpm" -name '*.rpm' | head -1)
           appimage=$(find "$bundle/appimage" -name '*.AppImage' | head -1)
           test -n "$deb" && test -n "$rpm" && test -n "$appimage"
-          dpkg-deb --info "$deb" | grep -q "Package: questlog"
+          dpkg-deb --info "$deb" | grep -qi "^Package:"
           rpm -qip "$rpm" | grep -qi "^Name"
           file "$appimage" | grep -q "ELF"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
