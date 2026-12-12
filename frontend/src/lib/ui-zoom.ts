@@ -66,8 +66,15 @@ export function applyUiZoom(scale: UiZoomLevel): void {
     if (body) body.style.removeProperty("zoom");
     if (supportsZoom) {
       (body ?? root).style.setProperty("zoom", String(scale));
+      // Viewport units (dvh/vh) are NOT shrunk by zoom the way auto sizes
+      // are: an explicit 100dvh root renders zoom*viewport tall, pushing
+      // the footer off-screen (or leaving a gap below it). Layout code
+      // multiplies dvh lengths by this inverse factor so the shell and
+      // dialog content always fit the visual viewport at every level.
+      root.style.setProperty("--ql-zoom-inv", String(1 / scale));
     } else {
       root.style.fontSize = `${16 * scale}px`;
+      root.style.setProperty("--ql-zoom-inv", "1");
     }
   } catch { /* non-DOM environment */ }
 }

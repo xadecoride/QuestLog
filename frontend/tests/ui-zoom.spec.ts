@@ -7,6 +7,24 @@ async function bodyZoom(page: Page): Promise<number> {
   return page.evaluate(() => Number.parseFloat(getComputedStyle(document.body).zoom || "1"));
 }
 
+async function geometry(page: Page) {
+  return page.evaluate(() => {
+    const rect = (el: Element | null) => {
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { top: r.top, bottom: r.bottom, left: r.left, right: r.right };
+    };
+    return {
+      innerW: window.innerWidth, innerH: window.innerHeight,
+      clientW: document.documentElement.clientWidth,
+      scrollW: document.documentElement.scrollWidth, scrollH: document.documentElement.scrollHeight,
+      header: rect(document.querySelector("header")),
+      footer: rect(document.querySelector("footer")),
+      shell: rect(document.querySelector("#root > div")),
+    };
+  });
+}
+
 test("ui zoom buttons, keyboard shortcuts and persistence", async ({ page }) => {
   await page.goto("/");
   await expect(quick(page)).toBeEnabled();
@@ -47,6 +65,47 @@ test("ui zoom buttons, keyboard shortcuts and persistence", async ({ page }) => 
   await expect(zoomLabel(page)).toHaveText("100%");
 });
 
+test("zoom keeps header/footer pinned and dialogs inside the viewport at extreme levels", async ({ page }) => {
+  await page.goto("/");
+  await expect(quick(page)).toBeEnabled();
+
+  // 200% via keyboard (100 -> 110 -> 125 -> 150 -> 175 -> 200).
+  for (let i = 0; i < 5; i += 1) await page.keyboard.press("Control+=");
+  await expect(zoomLabel(page)).toHaveText("200%");
+  const at200 = await geometry(page);
+  expect(at200.header!.top).toBeCloseTo(0, 0);
+  // Regression (0.2.2): footer bottom used to render at zoom*viewport
+  // (1800px at 200%), i.e. off-screen; at 80% it floated 180px above bottom.
+  expect(Math.abs(at200.footer!.bottom - at200.innerH)).toBeLessThanOrEqual(2);
+  expect(Math.abs(at200.shell!.bottom - at200.innerH)).toBeLessThanOrEqual(2);
+  expect(at200.scrollH).toBeLessThanOrEqual(at200.innerH + 2);
+  expect(at200.scrollW).toBeLessThanOrEqual(at200.clientW + 1);
+
+  // Command palette stays fully inside the viewport at 200%.
+  await page.keyboard.press("Control+k");
+  const dialog = page.getByRole("dialog", { name: "Команды QuestLog" });
+  await expect(dialog).toBeVisible();
+  const dialogBox = await dialog.boundingBox();
+  expect(dialogBox).not.toBeNull();
+  expect(dialogBox!.y).toBeGreaterThanOrEqual(0);
+  expect(dialogBox!.y + dialogBox!.height).toBeLessThanOrEqual(at200.innerH + 2);
+  expect(dialogBox!.x).toBeGreaterThanOrEqual(0);
+  expect(dialogBox!.x + dialogBox!.width).toBeLessThanOrEqual(at200.innerW + 2);
+  await page.keyboard.press("Escape");
+
+  // Reset, then 80%: footer must still sit on the bottom edge, not float.
+  await page.keyboard.press("Control+0");
+  await expect(zoomLabel(page)).toHaveText("100%");
+  await page.keyboard.press("Control+-");
+  await page.keyboard.press("Control+-");
+  await expect(zoomLabel(page)).toHaveText("80%");
+  const at80 = await geometry(page);
+  expect(at80.header!.top).toBeCloseTo(0, 0);
+  expect(Math.abs(at80.footer!.bottom - at80.innerH)).toBeLessThanOrEqual(2);
+  expect(at80.scrollH).toBeLessThanOrEqual(at80.innerH + 2);
+  await page.keyboard.press("Control+0");
+});
+
 test("ui zoom works at mobile viewport with 44px targets", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
@@ -59,4 +118,17 @@ test("ui zoom works at mobile viewport with 44px targets", async ({ page }) => {
   await expect(zoomLabel(page)).toHaveText("110%");
   await page.keyboard.press("Control+0");
   await expect(zoomLabel(page)).toHaveText("100%");
+
+  // Up to 150% on a phone the header controls and pinned footer must stay
+  // fully inside the 390px viewport (150% = 260px effective layout width).
+  await inButton.click(); await inButton.click(); await inButton.click();
+  await expect(zoomLabel(page)).toHaveText("150%");
+  const box150 = await inButton.boundingBox();
+  expect(box150).not.toBeNull();
+  expect(box150!.x + box150!.width).toBeLessThanOrEqual(390);
+  const at150 = await geometry(page);
+  expect(Math.abs(at150.footer!.bottom - at150.innerH)).toBeLessThanOrEqual(2);
+  expect(at150.scrollW).toBeLessThanOrEqual(at150.clientW + 1);
+  expect(at150.scrollH).toBeLessThanOrEqual(at150.innerH + 2);
+  await page.keyboard.press("Control+0");
 });

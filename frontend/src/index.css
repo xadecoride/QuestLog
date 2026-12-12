@@ -71,7 +71,7 @@
 
 @layer base {
   * { @apply border-border; }
-  body { @apply m-0 min-w-80 bg-background font-sans text-[13px] text-foreground antialiased; }
+  body { @apply m-0 min-w-[calc(20rem*var(--ql-zoom-inv,1))] bg-background font-sans text-[13px] text-foreground antialiased; }
   button:not(:disabled), a { cursor: pointer; }
   button:disabled { cursor: not-allowed; }
   input, textarea { caret-color: var(--primary); }

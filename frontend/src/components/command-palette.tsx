@@ -13,7 +13,7 @@ export function CommandPalette({ open, onOpenChange, actions, returnFocus }: { o
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="palette-overlay fixed inset-0 z-50 bg-black/65" />
-        <Dialog.Content className="palette-content fixed inset-x-3 top-[16dvh] z-[60] mx-auto max-w-[520px] overflow-hidden rounded-md border bg-popover outline-none" onCloseAutoFocus={(event) => {
+        <Dialog.Content className="palette-content fixed inset-x-3 top-[calc(16dvh*var(--ql-zoom-inv,1))] z-[60] mx-auto max-w-[520px] overflow-hidden rounded-md border bg-popover outline-none" onCloseAutoFocus={(event) => {
           event.preventDefault();
           if (pendingAction.current) { const action = pendingAction.current; pendingAction.current = null; action(); }
           else returnFocus.current?.focus();
@@ -21,7 +21,7 @@ export function CommandPalette({ open, onOpenChange, actions, returnFocus }: { o
           <Dialog.Title className="sr-only">Команды QuestLog</Dialog.Title><Dialog.Description className="sr-only">Найти действие или перейти в представление. Стрелки для выбора, Enter для запуска, Escape для закрытия.</Dialog.Description>
           <Command label="Команды QuestLog" loop>
             <div className="flex h-12 items-center gap-3 border-b px-3"><Search className="size-4 text-muted-foreground" aria-hidden="true" /><Command.Input autoFocus placeholder="Найти команду…" aria-label="Поиск команды" className="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-muted-foreground" /><Dialog.Close asChild><Button size="icon" variant="ghost" aria-label="Закрыть команды"><X /></Button></Dialog.Close></div>
-            <Command.List className="max-h-[50dvh] min-h-20 overflow-y-auto p-1.5">
+            <Command.List className="max-h-[calc(50dvh*var(--ql-zoom-inv,1))] min-h-20 overflow-y-auto p-1.5">
               <Command.Empty className="px-3 py-6 text-xs text-muted-foreground">Нет подходящих команд.</Command.Empty>
               {(["Навигация", "Действия"] as const).map((group) => (
                 <Command.Group key={group} heading={group}>
