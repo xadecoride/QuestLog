@@ -232,11 +232,14 @@ jobs:
         with:
           path: dist
           merge-multiple: true
-      - name: Generate SHA256SUMS.txt
+      - name: Flatten artifacts and generate SHA256SUMS.txt
         shell: bash
         run: |
           set -euo pipefail
-          cd dist
+          mkdir -p release-assets
+          find dist -type f \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.exe' -o -name '*.apk' \) -exec cp {} release-assets/ \;
+          cd release-assets
+          ls -la
           sha256sum *.deb *.rpm *.AppImage *.exe *.apk > SHA256SUMS.txt
           cat SHA256SUMS.txt
       - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
@@ -244,12 +247,12 @@ jobs:
           tag_name: ${{ github.ref_name }}
           name: QuestLog ${{ github.ref_name }}
           files: |
-            dist/*.deb
-            dist/*.rpm
-            dist/*.AppImage
-            dist/*.exe
-            dist/*.apk
-            dist/SHA256SUMS.txt
+            release-assets/*.deb
+            release-assets/*.rpm
+            release-assets/*.AppImage
+            release-assets/*.exe
+            release-assets/*.apk
+            release-assets/SHA256SUMS.txt
           fail_on_unmatched_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
