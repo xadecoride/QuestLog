@@ -237,7 +237,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release-assets
-          find dist -type f \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.exe' -o -name '*.apk' \) -exec cp {} release-assets/ \;
+          find dist -type f \( -name 'QuestLog*.deb' -o -name 'QuestLog*.rpm' -o -name 'QuestLog*.AppImage' -o -name 'QuestLog*.exe' -o -name '*.apk' \) -exec cp {} release-assets/ \;
           cd release-assets
           ls -la
           sha256sum *.deb *.rpm *.AppImage *.exe *.apk > SHA256SUMS.txt
