@@ -62,7 +62,7 @@ pub mod app {
                 vault_fs::tauri_commands::vault_write_bytes_atomic,
                 vault_fs::tauri_commands::vault_append_jsonl,
                 vault_fs::tauri_commands::vault_delete_file,
-                vault_fs::vault_list_files
+                vault_fs::tauri_commands::vault_list_files
             ])
             .run(tauri::generate_context!())
             .expect("error while running QuestLog");

@@ -1770,6 +1770,7 @@ Production Caddy→Go напрямую, Host с port, trusted peer /32 и no ins
 
 - Зум переведён с root font-size на CSS `zoom` на `<body>` (fallback — font-size): при сильном увеличении фиксированные размеры (сайдбар 220px, кнопки, диалоги) масштабируются вместе с текстом как в браузерном зуме, а не «плавают» и не обрезают текст кнопок (жалоба пользователя на 0.2.1).
 - Выбор папки Vault работал только через браузерный File System Access API и в Tauri/Firefox молча падал с `VAULT_NOT_OPEN` («Vault еще не открыт…») — то есть создать/открыть vault в десктопной сборке было нельзя. Добавлен единый `pickVaultFolder()`: сначала FSA-пикер (Chromium), иначе нативный диалог `tauri-plugin-dialog` (Rust-плагин зарегистрирован в app, permission `dialog:allow-open`, путь сохраняется для restore); отмена в OS-пикере теперь тихий no-op вместо ложной ошибки доступа. Подключено в onboarding, GitPanel и мастер миграции.
+- CI-прогон v0.2.2 выявил размещение `tauri-plugin-dialog` в `[build-dependencies]` вместо `[dependencies]`: permission `dialog:allow-open` не находился на desktop/Windows, а на Android хост-сборка rfd тянула glib-sys. Плагин перенесён в обычные зависимости (для Android-таргета rfd/glib не включаются), заодно исправлен путь `vault_list_files` в non-git2 `run()`.
 
 ### 2026-12-12 — UI-зум (запрос пользователя после 6.4.02) и релиз v0.2.1
 

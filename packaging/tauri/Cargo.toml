@@ -28,9 +28,8 @@ os-secrets = ["dep:keyring"]
 [build-dependencies]
 tauri-build = { version = "2", optional = true }
 
-tauri-plugin-dialog = { version = "2", optional = true }
-
 [dependencies]
+tauri-plugin-dialog = { version = "2", optional = true }
 serde = { version = "1", features = ["derive"], optional = true }
 serde_json = { version = "1", optional = true }
 tauri = { version = "2", optional = true }
