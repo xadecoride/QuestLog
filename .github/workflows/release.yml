@@ -70,7 +70,7 @@ jobs:
       - name: Install Tauri Linux dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libsoup-3.0-dev libgtk-3-dev librsvg2-dev patchelf libssl-dev file rpm
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libsoup-3.0-dev libgtk-3-dev librsvg2-dev patchelf libssl-dev file rpm dpkg
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cargo/bin
@@ -91,9 +91,12 @@ jobs:
           appimage=$(find "$bundle/appimage" -name '*.AppImage' | head -1)
           echo "deb=$deb rpm=$rpm appimage=$appimage"
           test -n "$deb" && test -n "$rpm" && test -n "$appimage"
-          dpkg-deb --info "$deb" | tee /tmp/deb-info.txt | grep -qi "^Package:"
-          rpm -qip "$rpm" | tee /tmp/rpm-info.txt | grep -qi "^Name"
-          file "$appimage" | tee /tmp/appimage-type.txt | grep -q "ELF"
+          dpkg-deb --info "$deb" > /tmp/deb-info.txt || { cat /tmp/deb-info.txt; exit 1; }
+          grep -qi "^Package:" /tmp/deb-info.txt || { cat /tmp/deb-info.txt; exit 1; }
+          rpm -qip "$rpm" > /tmp/rpm-info.txt || { cat /tmp/rpm-info.txt; exit 1; }
+          grep -qi "^Name" /tmp/rpm-info.txt || { cat /tmp/rpm-info.txt; exit 1; }
+          file "$appimage" > /tmp/appimage-type.txt || { cat /tmp/appimage-type.txt; exit 1; }
+          grep -q "ELF" /tmp/appimage-type.txt || { cat /tmp/appimage-type.txt; exit 1; }
           echo "linux smoke OK"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -183,10 +186,22 @@ jobs:
         run: cargo tauri android init
       - name: Build arm64 APK
         working-directory: packaging/tauri
-        run: cargo tauri android build --target aarch64 --apk --features tauri,git2
+        run: |
+          for attempt in 1 2 3; do
+            cargo tauri android build --target aarch64 --apk --features tauri,git2 && break
+            echo "android build attempt $attempt failed (likely Maven 429); retrying in 30s"
+            sleep 30
+            if [ "$attempt" = "3" ]; then exit 1; fi
+          done
       - name: Build x86_64 APK (emulator)
         working-directory: packaging/tauri
-        run: cargo tauri android build --target x86_64 --apk --features tauri,git2
+        run: |
+          for attempt in 1 2 3; do
+            cargo tauri android build --target x86_64 --apk --features tauri,git2 && break
+            echo "android build attempt $attempt failed (likely Maven 429); retrying in 30s"
+            sleep 30
+            if [ "$attempt" = "3" ]; then exit 1; fi
+          done
       - name: Smoke-check APK archives
         shell: bash
         run: |
