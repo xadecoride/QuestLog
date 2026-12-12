@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CalendarDays, ChevronRight, Database, FileText, History, Inbox, Info, KeyRound, Keyboard, Plus, Repeat, Search, Settings2, ShoppingBag, Sun, Tags, Terminal } from "lucide-react";
+import { CalendarDays, ChevronRight, Database, FileText, History, Inbox, Info, KeyRound, Keyboard, Plus, Repeat, Search, Settings2, ShoppingBag, Sun, Tags, Terminal, ZoomIn, ZoomOut } from "lucide-react";
 import { AppSidebar, Brand, MobileSidebar } from "@/components/app-sidebar";
 import { CommandPalette, type CommandAction } from "@/components/command-palette";
 import { QuickAddBar } from "@/components/quick-add-bar";
@@ -14,6 +14,7 @@ import type { EntityMap, LocalIdentity, Task } from "@/lib/domain/contracts";
 import { useOfflineShell } from "@/lib/pwa";
 import { useSync } from "@/lib/sync/use-sync";
 import { legacyHttpSyncEnabled } from "@/config/features";
+import { handleZoomKey, resetUiZoom, useUiZoom, zoomIn, zoomOut } from "@/lib/ui-zoom";
 import type { TaskRowProps } from "@/components/task-row";
 import { effectiveDeadline, localDay } from "@/lib/domain/task-dates";
 import { completionOnTime, habitAward, taskAward } from "@/lib/domain/task-award";
@@ -179,6 +180,14 @@ function WorkspaceApp({ db, identity }: { db: WorkspaceDatabase; identity: Local
   const date = new Intl.DateTimeFormat("ru-RU", { day: "2-digit", month: "2-digit", year: "numeric" }).format(now);
   const busy = pending > 0, unavailable = !data || !!result?.error || changedWorkspace;
   const sync = useSync(db, identity, unavailable || !legacyHttpSyncEnabled, dialog?.kind === "data");
+  const uiZoom = useUiZoom();
+  useEffect(() => {
+    function onZoomKey(event: KeyboardEvent) {
+      if (handleZoomKey(event)) event.preventDefault();
+    }
+    window.addEventListener("keydown", onZoomKey);
+    return () => window.removeEventListener("keydown", onZoomKey);
+  }, []);
   const readOnlyView = view === "project" && (!!currentProject?.archived_at || !!currentProject?.deleted_at || !currentProject);
   const counts = { today: visibleTasks(tasks, projects, "today", null, true, now).length, inbox: visibleTasks(tasks, projects, "inbox", null, true, now).length, log: history.length, plans: visibleTasks(tasks, projects, "plans", null, true, now).length, trash: tasks.filter((task) => task.deleted_at).length, habits: activeHabits.length };
 
@@ -353,7 +362,7 @@ function WorkspaceApp({ db, identity }: { db: WorkspaceDatabase; identity: Local
     <a href="#main-content" className="sr-only fixed left-3 top-3 z-[80] rounded-sm bg-primary px-3 py-2 text-background focus:not-sr-only">Перейти к задачам</a>
     <AppSidebar {...sidebar} />
     <div className="flex min-w-0 flex-1 flex-col">
-      <header className="flex h-10 shrink-0 items-center gap-2 border-b bg-sidebar px-3 sm:px-5 max-sm:h-12"><MobileSidebar {...sidebar} /><div className="flex min-w-0 items-center gap-2 text-[11px]"><span className="hidden text-muted-foreground lg:inline">Рабочее пространство</span><ChevronRight className="hidden size-3 text-zinc-600 lg:block" aria-hidden="true" /><span className="truncate">{title}</span></div><time className="ml-auto hidden font-mono text-[10px] text-muted-foreground lg:inline">{date}</time><Button variant="ghost" className="ml-auto h-7 min-w-0 gap-2 px-2 text-[10px] text-muted-foreground lg:ml-1 max-sm:h-11" aria-label="Данные и офлайн" onClick={() => openDialog("data")}><Database className="!size-3" /><span className="max-w-48 truncate" role="status">{sync.label}</span></Button><Button variant="ghost" className="h-7 gap-2 border px-2 text-muted-foreground sm:ml-3 max-sm:h-11" onClick={showPalette} aria-label="Открыть команды"><Search className="!size-3" /><span className="hidden sm:inline">Команды</span><Kbd className="border-transparent bg-transparent">{ /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl"} K</Kbd></Button></header>
+      <header className="flex h-10 shrink-0 items-center gap-2 border-b bg-sidebar px-3 sm:px-5 max-sm:h-12"><MobileSidebar {...sidebar} /><div className="flex min-w-0 items-center gap-2 text-[11px]"><span className="hidden text-muted-foreground lg:inline">Рабочее пространство</span><ChevronRight className="hidden size-3 text-zinc-600 lg:block" aria-hidden="true" /><span className="truncate">{title}</span></div><time className="ml-auto hidden font-mono text-[10px] text-muted-foreground lg:inline">{date}</time><Button variant="ghost" className="h-7 min-w-0 gap-2 px-2 text-[10px] text-muted-foreground max-sm:h-11" aria-label="Данные и офлайн" onClick={() => openDialog("data")}><Database className="!size-3" /><span className="max-w-48 truncate" role="status">{sync.label}</span></Button><span className="ml-auto flex items-center gap-1 lg:ml-1" aria-label="Масштаб интерфейса"><Button variant="ghost" className="h-7 w-7 px-0 text-muted-foreground max-sm:h-11 max-sm:w-11" aria-label="Уменьшить интерфейс" onClick={() => zoomOut()}><ZoomOut className="!size-4" /></Button><button type="button" className="min-h-7 min-w-10 rounded-sm px-1 font-mono text-[10px] text-muted-foreground hover:bg-muted max-sm:min-h-11" aria-label="Сбросить масштаб интерфейса" title="Сбросить масштаб (Ctrl+0)" onClick={() => resetUiZoom()}>{Math.round(uiZoom * 100)}%</button><Button variant="ghost" className="h-7 w-7 px-0 text-muted-foreground max-sm:h-11 max-sm:w-11" aria-label="Увеличить интерфейс" onClick={() => zoomIn()}><ZoomIn className="!size-4" /></Button></span><Button variant="ghost" className="h-7 gap-2 border px-2 text-muted-foreground sm:ml-1 max-sm:h-11" onClick={showPalette} aria-label="Открыть команды"><Search className="!size-3" /><span className="hidden sm:inline">Команды</span><Kbd className="border-transparent bg-transparent">{ /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl"} K</Kbd></Button></header>
       <main id="main-content" className="flex min-h-0 min-w-0 flex-1 flex-col" tabIndex={-1}>
         <div className="flex h-12 shrink-0 items-center gap-3 px-4 sm:px-6"><h1 className="truncate text-[22px] font-medium tracking-[-0.045em]">{title}</h1>{currentProject?.archived_at && view === "project" ? <span className="text-xs text-muted-foreground">Архив</span> : null}<span className="shrink-0 font-mono text-[10px] text-muted-foreground">{view === "log" ? `${history.length} завершений` : view === "habits" ? `${listedHabits.length} привычек` : `${filtered.filter((task) => task.status === "open").length} открытых`}</span>{view === "project" && currentProject ? <Button variant="ghost" size="icon" className="ml-auto" aria-label="Настройки проекта" onClick={() => openDialog("project", currentProject.id)}><Settings2 /></Button> : null}</div>
         {view === "habits" ? <div className="flex shrink-0 flex-wrap items-center gap-3 px-3 sm:px-6"><Button variant="outline" disabled={busy || unavailable} onClick={() => openDialog("habit")} className="max-sm:h-11"><Plus className="!size-3.5" />Новая привычка</Button><p className="text-[11px] text-muted-foreground">Одна отметка на occurrence. Расписание меняется новой будущей версией.</p></div>
