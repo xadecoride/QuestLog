@@ -84,9 +84,8 @@ jobs:
       - name: Smoke-check package headers
         shell: bash
         run: |
-          set -exuo pipefail
+          set -euo pipefail
           bundle=packaging/tauri/target/x86_64-unknown-linux-gnu/release/bundle
-          ls -R "$bundle" | head -40
           deb=$(find "$bundle/deb" -name '*.deb' | head -1)
           rpm=$(find "$bundle/rpm" -name '*.rpm' | head -1)
           appimage=$(find "$bundle/appimage" -name '*.AppImage' | head -1)
