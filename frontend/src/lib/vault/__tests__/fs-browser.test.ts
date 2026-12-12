@@ -306,7 +306,8 @@ describe("vault handle persistence", () => {
       globals.showDirectoryPicker = async () => root;
       await expect(pickVaultDirectoryHandle()).resolves.toBe(root);
       globals.showDirectoryPicker = async () => { throw new DOMException("cancelled", "AbortError"); };
-      await expect(pickVaultDirectoryHandle()).rejects.toMatchObject({ code: "VAULT_PERMISSION_DENIED" });
+      // Cancellation propagates raw so pick.ts can turn it into a silent no-op.
+      await expect(pickVaultDirectoryHandle()).rejects.toMatchObject({ name: "AbortError" });
     } finally {
       globals.showDirectoryPicker = original;
     }

@@ -1,6 +1,6 @@
 [package]
 name = "questlog-vault-fs"
-version = "0.2.1"
+version = "0.2.2"
 edition = "2021"
 description = "QuestLog Vault filesystem bridge (atom 5.1.02): canonicalize containment, atomic writes via .questlog/tmp + sync_all + rename."
 license = "MIT"
@@ -19,7 +19,7 @@ default = []
 # Full Tauri app wiring arrives in 6.3.01; until then the command wrappers in
 # vault_fs.rs are compiled only with this feature so the std core stays
 # testable with plain `cargo test` (no system webkit/glib needed).
-tauri = ["dep:tauri", "dep:tauri-build", "dep:serde", "dep:serde_json"]
+tauri = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-dialog", "dep:serde", "dep:serde_json"]
 # Native git2 bridge (atom 6.1.01): vendored libgit2 without https/ssh in
 # this environment (no openssl headers); network features join in 6.3.01.
 git2 = ["dep:git2", "dep:serde_json"]
@@ -27,6 +27,8 @@ os-secrets = ["dep:keyring"]
 
 [build-dependencies]
 tauri-build = { version = "2", optional = true }
+
+tauri-plugin-dialog = { version = "2", optional = true }
 
 [dependencies]
 serde = { version = "1", features = ["derive"], optional = true }

@@ -169,6 +169,9 @@ export async function pickVaultDirectoryHandle(options: PickVaultDirectoryOption
     return assertDirectoryHandle(handle);
   } catch (error) {
     if (error instanceof DomainError) throw error;
+    // User cancellation is not a permission failure: let AbortError propagate
+    // so callers (pick.ts) can treat it as a silent no-op.
+    if (errorName(error) === "AbortError") throw error;
     throw mapVaultError(error);
   }
 }

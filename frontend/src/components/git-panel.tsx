@@ -64,9 +64,9 @@ export function GitPanel() {
     let cancelled = false;
     void (async () => {
       try {
-        const { restoreBrowserVaultFs } = await import("@/lib/vault/fs-browser");
-        const restored = await restoreBrowserVaultFs();
-        if (!cancelled && restored) await attach(restored, "Vault");
+        const { restoreVaultFolder } = await import("@/lib/vault/pick");
+        const restored = await restoreVaultFolder();
+        if (!cancelled && restored) await attach(restored.fs, restored.name);
       } catch { /* no restored handle: picker stays available */ }
     })();
     return () => { cancelled = true; };
@@ -75,10 +75,10 @@ export function GitPanel() {
   async function pickFolder() {
     setError("");
     try {
-      const { pickVaultDirectoryHandle, BrowserFsaVaultFs, persistBrowserVaultHandle } = await import("@/lib/vault/fs-browser");
-      const handle = await pickVaultDirectoryHandle();
-      await persistBrowserVaultHandle(handle);
-      await attach(new BrowserFsaVaultFs(handle), handle.name || "Vault");
+      const { pickVaultFolder } = await import("@/lib/vault/pick");
+      const picked = await pickVaultFolder();
+      if (!picked) return; // cancelled in the OS picker
+      await attach(picked.fs, picked.name);
     } catch (failure) {
       setError(errorMessage(failure));
     }

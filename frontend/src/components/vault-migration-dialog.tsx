@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { WorkspaceDatabase } from "@/lib/db/database";
 import { migrateDexieWorkspaceToVault, migrateJsonBackupToVault, type VaultMigrationReport } from "@/lib/vault/migrate";
-import { BrowserFsaVaultFs, pickVaultDirectoryHandle, type FsaDirectoryHandleLike } from "@/lib/vault/fs-browser";
+import { pickVaultFolder } from "@/lib/vault/pick";
 import type { VaultFs } from "@/lib/vault/fs";
 import { errorMessage } from "@/lib/ui-errors";
 import { EditorDialog } from "./ui/editor-dialog";
@@ -30,8 +30,9 @@ export function VaultMigrationDialog({ db, busy, onClose, onRestoreFocus }: {
   async function pickTarget() {
     setError("");
     try {
-      const handle: FsaDirectoryHandleLike = await pickVaultDirectoryHandle();
-      setTarget({ fs: new BrowserFsaVaultFs(handle), name: handle.name || "папка Vault" });
+      const picked = await pickVaultFolder();
+      if (!picked) return; // cancelled in the OS picker
+      setTarget({ fs: picked.fs, name: picked.name || "папка Vault" });
     } catch (failure) {
       setError(errorMessage(failure));
     }

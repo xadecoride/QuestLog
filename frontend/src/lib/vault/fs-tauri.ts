@@ -65,6 +65,10 @@ function base64ToBytes(text: string): Uint8Array {
   return out;
 }
 
+export function resolveTauriInvoke(): TauriInvoke | null {
+  return resolveDefaultInvoke();
+}
+
 function resolveDefaultInvoke(): TauriInvoke | null {
   const globals = globalThis as {
     __TAURI__?: { core?: { invoke?: unknown } };

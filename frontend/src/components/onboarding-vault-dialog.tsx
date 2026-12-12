@@ -25,10 +25,8 @@ export function OnboardingVaultDialog({ db, onClose, onRestoreFocus }: {
   const [migrationOpen, setMigrationOpen] = useState(false);
 
   async function pickFolder(): Promise<{ fs: VaultFs; name: string } | null> {
-    const { pickVaultDirectoryHandle, BrowserFsaVaultFs, persistBrowserVaultHandle } = await import("@/lib/vault/fs-browser");
-    const handle = await pickVaultDirectoryHandle();
-    await persistBrowserVaultHandle(handle);
-    return { fs: new BrowserFsaVaultFs(handle), name: handle.name || "Vault" };
+    const { pickVaultFolder } = await import("@/lib/vault/pick");
+    return pickVaultFolder();
   }
 
   async function act(action: () => Promise<string>) {

@@ -1,11 +1,11 @@
 import { useSyncExternalStore } from "react";
 
 // UI zoom (user-requested 2026-12-12): browser/Word-style magnification for
-// every surface (web, PWA, Tauri desktop/mobile). Implemented as the root
-// font size because the whole layout is rem-based (Tailwind spacing/text),
-// so dialogs portaled outside the app tree scale too. The chosen level is
-// persisted per device in localStorage; keyboard shortcuts mirror browsers
-// (Ctrl/Cmd + "+" / "-" / "0").
+// every surface (web, PWA, Tauri desktop/mobile). Implemented with the CSS
+// `zoom` property on <body> (layout + visuals scale together, dialogs
+// included), falling back to root font-size where `zoom` is unsupported.
+// The chosen level is persisted per device in localStorage; keyboard
+// shortcuts mirror browsers (Ctrl/Cmd + "+" / "-" / "0").
 
 export const UI_ZOOM_LEVELS = [0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2] as const;
 export type UiZoomLevel = (typeof UI_ZOOM_LEVELS)[number];
@@ -53,8 +53,21 @@ export function getUiZoom(): UiZoomLevel {
 
 export function applyUiZoom(scale: UiZoomLevel): void {
   try {
-    if (typeof document !== "undefined") {
-      document.documentElement.style.fontSize = `${16 * scale}px`;
+    if (typeof document === "undefined") return;
+    const root = document.documentElement;
+    const body = document.body;
+    // Preferred: CSS `zoom` on <body> — scales layout and visuals together
+    // (like browser zoom, including portaled dialogs and fixed-size chrome
+    // such as the 220px sidebar). Root font-size alone left fixed-px
+    // elements unscaled while text grew, breaking the layout at high zoom.
+    const supportsZoom = "zoom" in root.style;
+    root.style.fontSize = "";
+    root.style.removeProperty("zoom");
+    if (body) body.style.removeProperty("zoom");
+    if (supportsZoom) {
+      (body ?? root).style.setProperty("zoom", String(scale));
+    } else {
+      root.style.fontSize = `${16 * scale}px`;
     }
   } catch { /* non-DOM environment */ }
 }
