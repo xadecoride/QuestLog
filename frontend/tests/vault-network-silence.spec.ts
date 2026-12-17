@@ -101,6 +101,8 @@ test("vault mode: zero background network while creating vault, tasks, habit and
   await expect(page.getByRole("status").filter({ hasText: "Vault создан" })).toBeVisible({ timeout: 15_000 });
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  // The Source Control panel attaches to the same folder picked during onboarding.
+  await expect(page.getByText("QuestLogVault · репозиторий не инициализирован")).toBeVisible({ timeout: 15_000 });
 
   // Ten tasks via quick-add.
   for (let i = 1; i <= 10; i += 1) {

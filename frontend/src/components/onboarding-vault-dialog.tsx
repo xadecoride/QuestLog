@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { FolderOpen, GitBranch, Plus, Upload } from "lucide-react";
 import type { WorkspaceDatabase } from "@/lib/db/database";
-import type { VaultFs } from "@/lib/vault/fs";
+import type { PickedVaultFolder } from "@/lib/vault/pick";
 import { openVault } from "@/lib/vault/manifest";
 import { errorMessage } from "@/lib/ui-errors";
 import { EditorDialog } from "./ui/editor-dialog";
@@ -24,9 +24,33 @@ export function OnboardingVaultDialog({ db, onClose, onRestoreFocus }: {
   const [cloneUrl, setCloneUrl] = useState("");
   const [migrationOpen, setMigrationOpen] = useState(false);
 
-  async function pickFolder(): Promise<{ fs: VaultFs; name: string } | null> {
+  async function pickFolder(): Promise<PickedVaultFolder | null> {
     const { pickVaultFolder } = await import("@/lib/vault/pick");
     return pickVaultFolder();
+  }
+
+  async function publishPicked(picked: PickedVaultFolder): Promise<void> {
+    try {
+      const { notifyVaultPicked } = await import("@/lib/vault/pick");
+      notifyVaultPicked(picked);
+    } catch { /* Git panel refresh is optional */ }
+  }
+
+  async function gitClientFor(picked: PickedVaultFolder) {
+    if (picked.rootPath) {
+      const { resolveTauriInvoke } = await import("@/lib/vault/fs-tauri");
+      if (resolveTauriInvoke()) {
+        const { TauriGit2Client } = await import("@/lib/git/tauri-adapter");
+        return new TauriGit2Client(picked.rootPath, picked.fs);
+      }
+    }
+    const globals = globalThis as { Buffer?: unknown };
+    if (!globals.Buffer) {
+      const { Buffer } = await import("buffer");
+      globals.Buffer = Buffer;
+    }
+    const { IsomorphicGitClient } = await import("@/lib/git/isomorphic-adapter");
+    return new IsomorphicGitClient(picked.fs);
   }
 
   async function act(action: () => Promise<string>) {
@@ -48,6 +72,7 @@ export function OnboardingVaultDialog({ db, onClose, onRestoreFocus }: {
     if (!picked) return "";
     const { initializeVault } = await import("@/lib/vault/manifest");
     const manifest = await initializeVault(picked.fs);
+    await publishPicked(picked);
     return `Vault создан: ${picked.name} (id ${manifest.vault_id.slice(0, 8)}…).`;
   }
 
@@ -55,6 +80,7 @@ export function OnboardingVaultDialog({ db, onClose, onRestoreFocus }: {
     const picked = await pickFolder();
     if (!picked) return "";
     const manifest = await openVault(picked.fs);
+    await publishPicked(picked);
     return `Vault открыт: ${picked.name} (id ${manifest.vault_id.slice(0, 8)}…, ${manifest.authority_mode}).`;
   }
 
@@ -63,14 +89,9 @@ export function OnboardingVaultDialog({ db, onClose, onRestoreFocus }: {
     if (!url) throw new Error("GIT_IO_ERROR");
     const picked = await pickFolder();
     if (!picked) return "";
-    const globals = globalThis as { Buffer?: unknown };
-    if (!globals.Buffer) {
-      const { Buffer } = await import("buffer");
-      globals.Buffer = Buffer;
-    }
-    const { IsomorphicGitClient } = await import("@/lib/git/isomorphic-adapter");
-    const client = new IsomorphicGitClient(picked.fs);
+    const client = await gitClientFor(picked);
     const { oid } = await client.clone({ url });
+    await publishPicked(picked);
     return `Клонировано в ${picked.name}: ${oid.slice(0, 7)}.`;
   }
 

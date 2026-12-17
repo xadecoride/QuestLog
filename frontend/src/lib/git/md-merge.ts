@@ -86,6 +86,37 @@ function cloneDocument(document: VaultDocument): VaultDocument {
 
 const MAX_MERGE_FIELDS = new Set(["xp_total", "gold_balance"]);
 
+/**
+ * Extracts the "ours" and "theirs" sides of a file containing standard Git
+ * conflict markers (`<<<<<<<`, optional `|||||||` base, `=======`, `>>>>>>>`).
+ * Returns null when the file has no complete conflict block so callers can
+ * show the raw working copy as-is.
+ */
+export function parseConflictMarkers(text: string): { ours: string; theirs: string } | null {
+  const crlf = text.includes("\r\n");
+  const normalized = crlf ? text.replace(/\r\n/g, "\n") : text;
+  const trailing = normalized.endsWith("\n");
+  const lines = normalized.split("\n");
+  if (trailing) lines.pop();
+  let found = false;
+  const ours: string[] = [];
+  const theirs: string[] = [];
+  let state: "plain" | "ours" | "base" | "theirs" = "plain";
+  for (const line of lines) {
+    if (line.startsWith("<<<<<<<")) { state = "ours"; found = true; continue; }
+    if (state !== "plain" && line.startsWith("|||||||")) { state = "base"; continue; }
+    if (state !== "plain" && line === "=======") { state = "theirs"; continue; }
+    if (state !== "plain" && line.startsWith(">>>>>>>")) { state = "plain"; continue; }
+    if (state === "ours") ours.push(line);
+    else if (state === "theirs") theirs.push(line);
+    else if (state === "plain") { ours.push(line); theirs.push(line); }
+  }
+  if (!found || state !== "plain") return null;
+  const ending = trailing ? "\n" : "";
+  const separator = crlf ? "\r\n" : "\n";
+  return { ours: `${ours.join(separator)}${ending}`, theirs: `${theirs.join(separator)}${ending}` };
+}
+
 export function mergeMarkdownEntityThreeWay(baseText: string, oursText: string, theirsText: string): MdMergeResult {
   let base: VaultDocument;
   let ours: VaultDocument;

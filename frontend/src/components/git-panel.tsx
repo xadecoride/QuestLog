@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { GitBranch, RefreshCw } from "lucide-react";
 import type { GitClient, GitConflictInfo, GitStatusResult } from "@/lib/git/client";
 import type { VaultFs } from "@/lib/vault/fs";
+import { parseConflictMarkers } from "@/lib/git/md-merge";
 import { errorMessage } from "@/lib/ui-errors";
 import { Button } from "@/components/ui/button";
 
@@ -45,7 +46,19 @@ export function GitPanel() {
     }
   }, []);
 
-  const attach = useCallback(async (vaultFs: VaultFs, name: string) => {
+  const attach = useCallback(async (vaultFs: VaultFs, name: string, rootPath?: string) => {
+    if (rootPath) {
+      const { resolveTauriInvoke } = await import("@/lib/vault/fs-tauri");
+      if (resolveTauriInvoke()) {
+        const { TauriGit2Client } = await import("@/lib/git/tauri-adapter");
+        const created = new TauriGit2Client(rootPath, vaultFs);
+        setFs(vaultFs);
+        setClient(created);
+        setFolderName(name);
+        await refresh(created, vaultFs);
+        return;
+      }
+    }
     // isomorphic-git expects a Node-style Buffer global in browser builds.
     const globals = globalThis as { Buffer?: unknown };
     if (!globals.Buffer) {
@@ -66,10 +79,20 @@ export function GitPanel() {
       try {
         const { restoreVaultFolder } = await import("@/lib/vault/pick");
         const restored = await restoreVaultFolder();
-        if (!cancelled && restored) await attach(restored.fs, restored.name);
+        if (!cancelled && restored) await attach(restored.fs, restored.name, restored.rootPath);
       } catch { /* no restored handle: picker stays available */ }
     })();
     return () => { cancelled = true; };
+  }, [attach]);
+
+  useEffect(() => {
+    type PickedDetail = { fs: VaultFs; name: string; rootPath?: string };
+    const onPicked = (event: Event) => {
+      const detail = (event as CustomEvent<PickedDetail>).detail;
+      if (detail?.fs) void attach(detail.fs, detail.name, detail.rootPath);
+    };
+    globalThis.addEventListener?.("questlog:vault-picked", onPicked);
+    return () => { globalThis.removeEventListener?.("questlog:vault-picked", onPicked); };
   }, [attach]);
 
   async function pickFolder() {
@@ -78,7 +101,7 @@ export function GitPanel() {
       const { pickVaultFolder } = await import("@/lib/vault/pick");
       const picked = await pickVaultFolder();
       if (!picked) return; // cancelled in the OS picker
-      await attach(picked.fs, picked.name);
+      await attach(picked.fs, picked.name, picked.rootPath);
     } catch (failure) {
       setError(errorMessage(failure));
     }
@@ -104,10 +127,15 @@ export function GitPanel() {
   async function openConflict(path: string) {
     if (!client || !fs) return;
     try {
-      const ours = await fs.readText(path).catch(() => "");
+      const working = await fs.readText(path).catch(() => "");
       const diffs = await client.diff(path).catch(() => []);
       const entry = diffs[0];
-      setConflictVersions({ base: entry?.before ?? null, ours, theirs: null });
+      const sides = parseConflictMarkers(working);
+      setConflictVersions({
+        base: entry?.before ?? null,
+        ours: sides ? sides.ours.replace(/\n$/, "") : working,
+        theirs: sides ? sides.theirs.replace(/\n$/, "") : null,
+      });
       setConflictPath(path);
     } catch (failure) {
       setError(errorMessage(failure));

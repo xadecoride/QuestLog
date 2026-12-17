@@ -14,6 +14,14 @@ import { TauriNativeVaultFs, resolveTauriInvoke } from "./fs-tauri";
 export interface PickedVaultFolder {
   fs: VaultFs;
   name: string;
+  /** Absolute native folder path when picked through Tauri (needed by the Rust git2 bridge). */
+  rootPath?: string;
+}
+
+export const VAULT_PICKED_EVENT = "questlog:vault-picked";
+
+export function notifyVaultPicked(picked: PickedVaultFolder): void {
+  globalThis.dispatchEvent?.(new CustomEvent(VAULT_PICKED_EVENT, { detail: picked }));
 }
 
 const TAURI_VAULT_PATH_KEY = "questlog:vaultPath";
@@ -42,7 +50,7 @@ async function pickViaTauriDialog(): Promise<PickedVaultFolder | null> {
   try {
     globalThis.localStorage?.setItem(TAURI_VAULT_PATH_KEY, path);
   } catch { /* persistence is best-effort */ }
-  return { fs: new TauriNativeVaultFs(path, { invoke }), name: baseName(path) };
+  return { fs: new TauriNativeVaultFs(path, { invoke }), name: baseName(path), rootPath: path };
 }
 
 export async function pickVaultFolder(): Promise<PickedVaultFolder | null> {
@@ -75,5 +83,5 @@ export async function restoreVaultFolder(): Promise<PickedVaultFolder | null> {
     return null;
   }
   if (!path) return null;
-  return { fs: new TauriNativeVaultFs(path, { invoke }), name: baseName(path) };
+  return { fs: new TauriNativeVaultFs(path, { invoke }), name: baseName(path), rootPath: path };
 }

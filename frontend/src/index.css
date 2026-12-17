@@ -138,6 +138,7 @@
   .quest-row[data-hide-reward="true"] .quest-title-cell { grid-column: 2; }
   .quest-row[data-hide-reward="true"] .quest-tags { grid-column: 2; }
   .editor-dialog button { min-height: 44px; }
+  button, [role="tab"] { min-width: 44px; min-height: 44px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -4,7 +4,7 @@ import { uuidSchema, type ActivityCompletion, type AuthoritativePurchase, type E
 type Habit = EntityMap["habit"];
 import type { Ledger } from "../../domain/economy";
 import { entityToVaultDocument, serializeVaultDocument, type VaultDomainEntity } from "../../vault/frontmatter";
-import { mergeMarkdownEntityThreeWay } from "../md-merge";
+import { mergeMarkdownEntityThreeWay, parseConflictMarkers } from "../md-merge";
 import { reconcileLedgers, type LedgerReconcileSide } from "../reconciler";
 
 const WS = "local:0193a4f2-7c41-7b20-9a10-4f21c088e999";
@@ -177,6 +177,15 @@ describe("LedgerReconciler", () => {
     const adjusted = result.habitStreaks.find((row) => row.occurrence_key === "2026-12-11T08:00:00");
     expect(adjusted?.successful_count).toBe(3);
     expect(adjusted?.calculation_revision).toBe(result.streakAdjustments[0]?.sync_version);
+  });
+});
+
+describe("parseConflictMarkers", () => {
+  it("splits ours/theirs and ignores the diff3 base section; returns null without markers", () => {
+    const conflict = "head\n<<<<<<< HEAD\nours line\n||||||| base\nbase line\n=======\ntheirs line\n>>>>>>> origin/main\ntail\n";
+    expect(parseConflictMarkers(conflict)).toEqual({ ours: "head\nours line\ntail\n", theirs: "head\ntheirs line\ntail\n" });
+    expect(parseConflictMarkers("plain text\n")).toBeNull();
+    expect(parseConflictMarkers("<<<<<<< HEAD\nunterminated\n")).toBeNull();
   });
 });
 

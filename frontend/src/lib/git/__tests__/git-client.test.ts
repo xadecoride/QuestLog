@@ -150,4 +150,20 @@ describe("TauriGit2Client (invoke surface)", () => {
     const client = new TauriGit2Client("/vault", new MemoryVaultFs());
     await expect(client.status()).rejects.toMatchObject({ code: "GIT_NOT_REPO" });
   });
+
+  it("passes the branch as the Rust git_clone reference argument", async () => {
+    const calls: Array<{ command: string; args: Record<string, unknown> }> = [];
+    const client = new TauriGit2Client("/vault", new MemoryVaultFs(), {
+      invoke: async (command, args = {}) => {
+        calls.push({ command, args });
+        if (command === "git_clone") return "abc1234";
+        throw new Error("unexpected " + command);
+      },
+    });
+    await expect(client.clone({ url: "https://example.test/vault.git", ref: "main" })).resolves.toEqual({ oid: "abc1234" });
+    expect(calls[0]).toEqual({
+      command: "git_clone",
+      args: { root: "/vault", url: "https://example.test/vault.git", reference: "main" },
+    });
+  });
 });

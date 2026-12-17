@@ -95,7 +95,7 @@ export class TauriGit2Client implements GitClient {
   }
 
   async clone(options: GitCloneOptions): Promise<{ oid: string }> {
-    const oid = await this.call<string>("git_clone", { url: options.url, ref: options.ref ?? null });
+    const oid = await this.call<string>("git_clone", { url: options.url, reference: options.ref ?? null });
     return { oid };
   }
 

@@ -86,7 +86,7 @@ export class TauriNativeVaultFs implements VaultFs {
   private readonly localLocks = new Set<string>();
 
   constructor(
-    private readonly rootPath: string,
+    public readonly rootPath: string,
     private readonly options: TauriNativeVaultFsOptions = {},
   ) {
     if (rootPath.length === 0) throw new VaultError("VAULT_INVALID_PATH", rootPath);

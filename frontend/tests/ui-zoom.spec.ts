@@ -110,6 +110,14 @@ test("ui zoom works at mobile viewport with 44px targets", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   await expect(quick(page)).toBeEnabled();
+  const undersized = await page.evaluate(() => [...document.querySelectorAll("button, [role='tab']")]
+    .filter((element) => {
+      const rect = element.getBoundingClientRect();
+      return rect.width > 0 && rect.height > 0 && getComputedStyle(element).visibility !== "hidden"
+        && (rect.width < 44 || rect.height < 44);
+    })
+    .map((element) => `${element.getAttribute("aria-label") ?? element.textContent?.trim().slice(0, 30)}: ${Math.round(element.getBoundingClientRect().width)}x${Math.round(element.getBoundingClientRect().height)}`));
+  expect(undersized).toEqual([]);
   const inButton = page.getByRole("button", { name: "Увеличить интерфейс" });
   const box = await inButton.boundingBox();
   expect(box).not.toBeNull();
