@@ -1,9 +1,10 @@
 import {
-  createSchemas, entitySchemas, habitUpdateSchema, timestampSchema, updateSchemas, uuidSchema,
-  type EntityMap, type EntityType,
+  createSchemas, entitySchemas, habitUpdateSchema, scheduleRevisionSchema, timestampSchema, updateSchemas, uuidSchema,
+  type EntityMap, type EntityType, type ScheduleRevision,
 } from "../domain/contracts";
 import { DomainError, VaultError } from "../domain/errors";
 import { newId } from "../domain/ids";
+import { nextEffectiveFrom, revisionOf } from "../domain/schedule";
 import { z } from "../schema";
 import type { VaultFs } from "./fs";
 import {
@@ -17,6 +18,7 @@ import { vaultPathForEntity, VAULT_TYPE_DIRECTORIES } from "./slug";
 import { vaultDocumentParser } from "./frontmatter";
 
 export const VAULT_TX_JOURNAL_PATH = ".questlog/staging/tx-journal.json";
+export const VAULT_SCHEDULE_REVISIONS_LOG_PATH = ".questlog/ledger/schedule-revisions.jsonl";
 
 export type VaultRepositoryKind = EntityType;
 
@@ -40,6 +42,26 @@ export const txJournalSchema = z.strictObject({
   entries: z.array(txJournalEntrySchema).min(1).max(5_000),
 });
 export type TxJournal = z.infer<typeof txJournalSchema>;
+
+async function readScheduleRevisionLog(fs: VaultFs, path: string): Promise<ScheduleRevision[]> {
+  let text: string;
+  try {
+    text = await fs.readText(path);
+  } catch (error) {
+    if (error instanceof DomainError && error.code === "NOT_FOUND") return [];
+    throw error;
+  }
+  const rows: ScheduleRevision[] = [];
+  for (const line of text.split("\n")) {
+    if (line.trim().length === 0) continue;
+    try {
+      rows.push(scheduleRevisionSchema.parse(JSON.parse(line) as unknown));
+    } catch {
+      throw new VaultError("VAULT_ECONOMY_MISMATCH", path);
+    }
+  }
+  return rows;
+}
 
 type JournalEntry = z.infer<typeof txJournalEntrySchema>;
 
@@ -304,6 +326,10 @@ export class VaultRepository {
       const record = entity as Record<string, unknown>;
       if (typeof record.sort_key !== "string") record.sort_key = newId();
     }
+    if (kind === "task" && (entity as unknown as { recurrence: unknown; scheduled_date: unknown }).recurrence !== null
+      && (entity as unknown as { scheduled_date: unknown }).scheduled_date !== null) {
+      throw new DomainError("INVALID_ENTITY");
+    }
     return entitySchemas[kind].parse(entity) as EntityMap[K];
   }
 
@@ -323,9 +349,15 @@ export class VaultRepository {
     const patch = schema.parse(patchInput) as Record<string, unknown>;
     const merged: Record<string, unknown> = { ...current, ...patch, updated_at: this.stamp().at, updated_by_device_id: this.deviceId };
     if ((kind === "task" || kind === "habit") && patch.recurrence && typeof patch.recurrence === "object") {
-      const recurrence = patch.recurrence as { schedule_revision_id?: string };
-      if (!recurrence.schedule_revision_id) merged.recurrence = { ...recurrence, schedule_revision_id: newId() };
+      const rule = patch.recurrence as { dtstart_local: string; tzid: string; rrule: string };
+      const previous = (current as { recurrence?: { dtstart_local: string; tzid: string; rrule: string; schedule_revision_id: string } | null }).recurrence ?? null;
+      if (previous && previous.dtstart_local === rule.dtstart_local && previous.tzid === rule.tzid && previous.rrule === rule.rrule) {
+        merged.recurrence = previous; // unchanged rule keeps its immutable revision
+      } else {
+        merged.recurrence = { ...rule, schedule_revision_id: newId() };
+      }
     }
+    if (kind === "task" && merged.recurrence && merged.scheduled_date !== null) merged.scheduled_date = null;
     const parsed = entitySchemas[kind].parse(merged) as AnyEntity;
     const tx = this.begin();
     tx.upsert(parsed);
@@ -402,6 +434,41 @@ export class VaultRepository {
   async prepareTransaction(staged: Map<string, StagedEntity>, stagedAppends: Map<string, unknown[]> = new Map()): Promise<TxJournal> {
     const state = this.mergedState(staged);
     validateMergedState(state, staged, this.collections());
+    // Recurring tasks/habits own an immutable schedule revision recorded in
+    // the append-only ledger journal in the SAME transaction as the entity.
+    const stagedRevisionRows = stagedAppends.get(VAULT_SCHEDULE_REVISIONS_LOG_PATH) ?? [];
+    const existingRevisions = await readScheduleRevisionLog(this.fs, VAULT_SCHEDULE_REVISIONS_LOG_PATH);
+    for (const row of stagedRevisionRows) {
+      try { existingRevisions.push(scheduleRevisionSchema.parse(row)); }
+      catch { throw new VaultError("VAULT_ECONOMY_MISMATCH", VAULT_SCHEDULE_REVISIONS_LOG_PATH); }
+    }
+    const revisionIds = new Set(existingRevisions.map((row) => row.id));
+    const ownerHasRevision = new Set(existingRevisions.map((row) => `${row.owner_type}:${row.owner_id}`));
+    const addedRevisions: ScheduleRevision[] = [];
+    for (const change of staged.values()) {
+      if (!change.entity || (change.kind !== "task" && change.kind !== "habit")) continue;
+      const entity = change.entity as unknown as EntityMap["task"] | EntityMap["habit"];
+      if (entity.deleted_at !== null || !entity.recurrence) continue;
+      const ownerKey = `${change.kind}:${entity.id}`;
+      const recurrence = entity.recurrence;
+      if (revisionIds.has(recurrence.schedule_revision_id)) {
+        ownerHasRevision.add(ownerKey);
+        continue;
+      }
+      const hasPrior = ownerHasRevision.has(ownerKey);
+      const effectiveFrom = hasPrior
+        ? nextEffectiveFrom(recurrence.dtstart_local, recurrence.tzid, Date.parse(entity.updated_at))
+        : recurrence.dtstart_local;
+      const revision = scheduleRevisionSchema.parse(revisionOf(
+        change.kind, entity.id, this.workspaceId, recurrence, effectiveFrom, recurrence.schedule_revision_id, entity.updated_at,
+      ));
+      revisionIds.add(revision.id);
+      ownerHasRevision.add(ownerKey);
+      addedRevisions.push(revision);
+    }
+    if (addedRevisions.length > 0) {
+      stagedAppends.set(VAULT_SCHEDULE_REVISIONS_LOG_PATH, [...stagedRevisionRows, ...addedRevisions]);
+    }
     const entries: JournalEntry[] = [];
     const snapshot = this.indexer.getSnapshot();
     const pathById = new Map<string, string>();

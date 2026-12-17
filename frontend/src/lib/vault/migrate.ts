@@ -10,6 +10,7 @@ import {
   validateEconomy, type Character, type CompletionEstimate, type Ledger, type OccurrenceEstimate,
 } from "../domain/economy";
 import { DomainError, VaultError } from "../domain/errors";
+import { newId } from "../domain/ids";
 import { streakCount } from "../domain/habit-progress";
 import type { VaultFs } from "./fs";
 import {
@@ -168,6 +169,46 @@ function pendingPurchasesOf(data: MigrationData): MigrationData["localPurchases"
   return data.localPurchases.filter((row) => row.status === "pending" && !authoritativeCommands.has(row.command_id));
 }
 
+// Staging JSONL is consumed by VaultEconomyStore: pending-commands.jsonl holds
+// PendingCommand envelopes (not raw Dexie rows) so loadStaging/commit can
+// validate and apply migrated pending work without a VAULT_ECONOMY_MISMATCH.
+function pendingCommandsOf(data: MigrationData, pendingPurchases: MigrationData["localPurchases"]): unknown[] {
+  const commands: unknown[] = [];
+  for (const estimate of data.completionEstimates) {
+    commands.push({
+      kind: "task.complete", command_id: estimate.command_id,
+      completion_id: estimate.id, estimate_id: estimate.id,
+      task_id: estimate.task_id, completed_at: estimate.completed_at,
+    });
+  }
+  for (const estimate of data.occurrenceEstimates) {
+    if (estimate.owner_type === "task") {
+      commands.push({
+        kind: "task_occurrence.complete", command_id: estimate.command_id,
+        completion_id: estimate.id, estimate_id: estimate.id, occurrence_id: newId(),
+        task_id: estimate.owner_id, occurrence_key: estimate.occurrence_key,
+        schedule_revision_id: estimate.schedule_revision_id,
+        scheduled_local_at: estimate.occurrence_key, completed_at: estimate.completed_at,
+      });
+    } else {
+      commands.push({
+        kind: "habit.complete", command_id: estimate.command_id,
+        completion_id: estimate.id, estimate_id: estimate.id, log_id: newId(),
+        habit_id: estimate.owner_id, occurrence_key: estimate.occurrence_key,
+        schedule_revision_id: estimate.schedule_revision_id,
+        scheduled_local_at: estimate.occurrence_key, completed_at: estimate.completed_at,
+      });
+    }
+  }
+  for (const purchase of pendingPurchases) {
+    commands.push({
+      kind: "reward.purchase", command_id: purchase.command_id,
+      purchase_id: purchase.id, reward_id: purchase.reward_id, quantity: purchase.quantity,
+    });
+  }
+  return commands;
+}
+
 function dedupeHabitLogs(data: MigrationData): MigrationData["habitLogs"] {
   const keyOf = (row: MigrationData["habitLogs"][number]) => `${row.habit_id}:${row.schedule_revision_id}:${row.occurrence_key}`;
   const byKey = new Map<string, MigrationData["habitLogs"][number]>();
@@ -274,6 +315,7 @@ async function writeMigration(fs: VaultFs, data: MigrationData, options: VaultMi
   if (streaksSorted.length > 0) await writeFile(fs, ".questlog/ledger/habit-streaks.jsonl", jsonl(streaksSorted));
 
   const pendingPurchases = pendingPurchasesOf(data);
+  const pendingCommands = pendingCommandsOf(data, pendingPurchases);
   const pendingEstimatedGold = safeSum([
     ...data.completionEstimates.map((row) => row.calculation_snapshot.gold_awarded),
     ...data.occurrenceEstimates.map((row) => row.calculation_snapshot.gold_awarded),
@@ -284,8 +326,8 @@ async function writeMigration(fs: VaultFs, data: MigrationData, options: VaultMi
   if (data.occurrenceEstimates.length > 0) {
     await writeFile(fs, ".questlog/staging/occurrence-estimates.jsonl", jsonl([...data.occurrenceEstimates].sort(byCompletedThenId)));
   }
-  if (pendingPurchases.length > 0) {
-    await writeFile(fs, ".questlog/staging/pending-commands.jsonl", jsonl(pendingPurchases));
+  if (pendingCommands.length > 0) {
+    await writeFile(fs, ".questlog/staging/pending-commands.jsonl", jsonl(pendingCommands));
   }
 
   const shieldRemaining = safeSum(purchases

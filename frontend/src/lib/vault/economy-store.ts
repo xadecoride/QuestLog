@@ -128,6 +128,15 @@ function mismatch(path: string): VaultError {
   return new VaultError("VAULT_ECONOMY_MISMATCH", path);
 }
 
+function assertUniqueRows<T>(rows: T[], keyOf: (row: T) => string, path: string): void {
+  const seen = new Set<string>();
+  for (const row of rows) {
+    const key = keyOf(row);
+    if (seen.has(key)) throw mismatch(path);
+    seen.add(key);
+  }
+}
+
 async function readJsonl<T>(fs: VaultFs, path: string, parse: (row: unknown) => T): Promise<T[]> {
   let text: string;
   try {
@@ -160,6 +169,7 @@ function totalsOf(ledger: Ledger[]): { xp: number; gold: number } {
   if (xp > BigInt(Number.MAX_SAFE_INTEGER) || gold > BigInt(Number.MAX_SAFE_INTEGER) || gold < BigInt(Number.MIN_SAFE_INTEGER)) {
     throw mismatch(VAULT_LEDGER_PATH);
   }
+  if (gold < 0n) throw mismatch(VAULT_LEDGER_PATH);
   return { xp: Number(xp), gold: Number(gold) };
 }
 
@@ -200,6 +210,15 @@ export class VaultEconomyStore {
       readJsonl(this.fs, VAULT_SCHEDULE_REVISIONS_PATH, (row) => scheduleRevisionSchema.parse(row)),
       readJsonl(this.fs, VAULT_HABIT_STREAKS_PATH, (row) => habitStreakSchema.parse(row)),
     ]);
+    assertUniqueRows(ledger, (row) => row.id, VAULT_LEDGER_PATH);
+    assertUniqueRows(ledger, (row) => row.award_key, VAULT_LEDGER_PATH);
+    assertUniqueRows(completions, (row) => row.id, VAULT_COMPLETIONS_PATH);
+    assertUniqueRows(completions, (row) => row.subject_key, VAULT_COMPLETIONS_PATH);
+    assertUniqueRows(purchases, (row) => row.id, VAULT_PURCHASES_PATH);
+    assertUniqueRows(purchases, (row) => row.command_id, VAULT_PURCHASES_PATH);
+    assertUniqueRows(habitLogs, (row) => `${row.habit_id}:${row.schedule_revision_id}:${row.occurrence_key}`, VAULT_HABIT_LOGS_PATH);
+    assertUniqueRows(scheduleRevisions, (row) => row.id, VAULT_SCHEDULE_REVISIONS_PATH);
+    assertUniqueRows(habitStreaks, (row) => row.subject_key, VAULT_HABIT_STREAKS_PATH);
     return { ledger, completions, purchases, habitLogs, scheduleRevisions, habitStreaks };
   }
 
@@ -281,7 +300,9 @@ export class VaultEconomyStore {
 
   async stageTaskCompletion(taskId: string): Promise<string> {
     const task = this.repo.task(taskId);
-    if (!task) throw new DomainError("NOT_FOUND");
+    if (!task || task.deleted_at) throw new DomainError("NOT_FOUND");
+    if (task.recurrence) throw new DomainError("INVALID_STATE");
+    if (task.status !== "open") throw new DomainError("INVALID_STATE");
     await this.ensureSubjectFree(taskId);
     const collections = this.repo.collections();
     const byId = new Map(collections.task.map((item) => [item.id, item]));
@@ -311,10 +332,15 @@ export class VaultEconomyStore {
 
   async stageTaskOccurrenceCompletion(taskId: string, occurrenceKey: string): Promise<string> {
     const task = this.repo.task(taskId);
-    if (!task || !task.recurrence) throw new DomainError("NOT_RECURRING");
+    if (!task || task.deleted_at) throw new DomainError("NOT_FOUND");
+    if (!task.recurrence) throw new DomainError("NOT_RECURRING");
+    if (task.status === "cancelled") throw new DomainError("INVALID_STATE");
     validateOccurrence(task.recurrence, occurrenceKey);
     const subject = `task-occurrence:${taskId}:${task.recurrence.schedule_revision_id}:${occurrenceKey}`;
     await this.ensureSubjectFree(subject);
+    const ledgerState = await this.loadLedger();
+    const revision = ledgerState.scheduleRevisions.find((row) => row.id === task.recurrence!.schedule_revision_id);
+    if (revision && occurrenceKey < revision.effective_from) throw new DomainError("INVALID_OCCURRENCE");
     const collections = this.repo.collections();
     const byId = new Map(collections.task.map((item) => [item.id, item]));
     const deadline = effectiveDeadline(task, byId);
@@ -348,25 +374,36 @@ export class VaultEconomyStore {
 
   async stageHabitCompletion(habitId: string, occurrenceKey: string): Promise<string> {
     const habit = this.repo.collections().habit.find((item) => item.id === habitId);
-    if (!habit) throw new DomainError("NOT_FOUND");
-    validateOccurrence(habit.recurrence, occurrenceKey);
+    if (!habit || habit.deleted_at) throw new DomainError("NOT_FOUND");
+    if (habit.archived_at) throw new DomainError("ARCHIVED");
+    if (occurrenceKey < habit.active_from) throw new DomainError("INVALID_OCCURRENCE");
+    const occurrence = validateOccurrence(habit.recurrence, occurrenceKey);
+    const nowIso = this.nowIso();
+    if (Date.parse(occurrence.scheduled_at) > Date.parse(nowIso)) throw new DomainError("FUTURE_OCCURRENCE");
     const subject = `habit:${habitId}:${habit.recurrence.schedule_revision_id}:${occurrenceKey}`;
     await this.ensureSubjectFree(subject);
     const [ledgerState, staging] = await Promise.all([this.loadLedger(), this.loadStaging()]);
-    const revisions = ledgerState.scheduleRevisions;
-    const currentRevision = revisions.find((row) => row.id === habit.recurrence.schedule_revision_id)
+    const revisionId = habit.recurrence.schedule_revision_id;
+    if (ledgerState.habitLogs.some((log) => log.habit_id === habitId && log.schedule_revision_id === revisionId && log.occurrence_key === occurrenceKey)) {
+      throw new DomainError("OCCURRENCE_EXISTS");
+    }
+    const currentRevision = ledgerState.scheduleRevisions.find((row) => row.id === revisionId)
       ?? revisionFromHabit(habit);
+    if (occurrenceKey < currentRevision.effective_from) throw new DomainError("INVALID_OCCURRENCE");
+    const revisions = ledgerState.scheduleRevisions.some((row) => row.id === currentRevision.id)
+      ? ledgerState.scheduleRevisions
+      : [...ledgerState.scheduleRevisions, currentRevision];
     const logs = [...ledgerState.habitLogs, ...stagedHabitLogs(staging)];
     const count = streakCount({
       revision: currentRevision,
       revisions,
       activeFrom: habit.active_from,
       occurrenceKey,
-      nowMs: Date.now(),
+      nowMs: Date.parse(nowIso),
       logs: logs.filter((log) => log.habit_id === habitId),
     });
     const award = habitAward(habit.difficulty, Math.max(1, count));
-    const completedAt = this.nowIso();
+    const completedAt = nowIso;
     const estimateId = newId();
     const commandId = newId();
     const logId = newId();
@@ -378,7 +415,7 @@ export class VaultEconomyStore {
       .sort((a, b) => (a.id < b.id ? -1 : 1))[0];
     const estimate: OccurrenceEstimate = occurrenceEstimateSchema.parse({
       id: estimateId, workspace_id: this.repo.workspaceId, owner_type: "habit", owner_id: habitId,
-      schedule_revision_id: habit.recurrence.schedule_revision_id, occurrence_key: occurrenceKey,
+      schedule_revision_id: revisionId, occurrence_key: occurrenceKey,
       subject_key: subject, command_id: commandId, completed_at: completedAt, formula_version: "rpg-v1",
       stat_id: habit.stat_id ?? projectDefault ?? tagged?.default_stat_id ?? undefined,
       calculation_snapshot: {
@@ -391,7 +428,7 @@ export class VaultEconomyStore {
     await this.appendPending({
       kind: "habit.complete", command_id: commandId, completion_id: estimateId, estimate_id: estimateId,
       log_id: logId, habit_id: habitId, occurrence_key: occurrenceKey,
-      schedule_revision_id: habit.recurrence.schedule_revision_id,
+      schedule_revision_id: revisionId,
       scheduled_local_at: occurrenceKey, completed_at: completedAt,
     });
     return commandId;
@@ -399,12 +436,20 @@ export class VaultEconomyStore {
 
   async stageHabitFreeze(habitId: string, occurrenceKey: string, shieldPurchaseId: string): Promise<string> {
     const habit = this.repo.collections().habit.find((item) => item.id === habitId);
-    if (!habit) throw new DomainError("NOT_FOUND");
+    if (!habit || habit.deleted_at) throw new DomainError("NOT_FOUND");
+    if (habit.archived_at) throw new DomainError("ARCHIVED");
+    if (occurrenceKey < habit.active_from) throw new DomainError("INVALID_OCCURRENCE");
     const occurrence = validateOccurrence(habit.recurrence, occurrenceKey);
-    if (Date.parse(occurrence.scheduled_at) > Date.now()) throw new DomainError("FUTURE_OCCURRENCE");
+    if (Date.parse(occurrence.scheduled_at) > Date.parse(this.nowIso())) throw new DomainError("FUTURE_OCCURRENCE");
     const subject = `habit:${habitId}:${habit.recurrence.schedule_revision_id}:${occurrenceKey}`;
     await this.ensureSubjectFree(subject);
     const [ledgerState, staging] = await Promise.all([this.loadLedger(), this.loadStaging()]);
+    const revisionId = habit.recurrence.schedule_revision_id;
+    const revision = ledgerState.scheduleRevisions.find((row) => row.id === revisionId);
+    if (revision && occurrenceKey < revision.effective_from) throw new DomainError("INVALID_OCCURRENCE");
+    if (ledgerState.habitLogs.some((log) => log.habit_id === habitId && log.schedule_revision_id === revisionId && log.occurrence_key === occurrenceKey)) {
+      throw new DomainError("OCCURRENCE_EXISTS");
+    }
     const purchase = ledgerState.purchases.find((row) => row.id === shieldPurchaseId);
     if (!purchase || purchase.status !== "completed" || purchase.reward_kind_snapshot !== "shield") {
       throw new DomainError("NO_SHIELD");
@@ -416,7 +461,7 @@ export class VaultEconomyStore {
     const commandId = newId();
     await this.appendPending({
       kind: "habit.freeze", command_id: commandId, log_id: newId(), habit_id: habitId,
-      occurrence_key: occurrenceKey, schedule_revision_id: habit.recurrence.schedule_revision_id,
+      occurrence_key: occurrenceKey, schedule_revision_id: revisionId,
       scheduled_local_at: occurrenceKey, shield_purchase_id: shieldPurchaseId,
     });
     return commandId;
@@ -426,7 +471,9 @@ export class VaultEconomyStore {
     const reward = this.repo.collections().reward.find((item) => item.id === rewardId);
     if (!reward) throw new DomainError("NOT_FOUND");
     if (!reward.enabled || reward.deleted_at) throw new DomainError("REWARD_DISABLED");
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 100) throw new DomainError("INVALID_ENTITY");
     const total = reward.price_gold * quantity;
+    if (!Number.isSafeInteger(total)) throw new DomainError("ECONOMY_OVERFLOW");
     const state = await this.loadLedger();
     const confirmedGold = totalsOf(state.ledger).gold;
     const stagedSpend = (await this.loadStaging()).commands
@@ -445,6 +492,10 @@ export class VaultEconomyStore {
     const state = await this.loadLedger();
     const purchase = state.purchases.find((row) => row.id === purchaseId);
     if (!purchase || purchase.status !== "completed" || purchase.reward_kind_snapshot !== "real_world" || purchase.redeemed_at !== null) {
+      throw new DomainError("INVALID_STATE");
+    }
+    const staging = await this.loadStaging();
+    if (staging.commands.some((row) => row.kind === "purchase.redeem" && row.purchase_id === purchaseId)) {
       throw new DomainError("INVALID_STATE");
     }
     const commandId = newId();
@@ -818,6 +869,11 @@ export class VaultEconomyStore {
         const desired = habitAward(habit.difficulty, Math.max(1, count));
         const paid = allLedger.filter((row) => row.source_id === completion.id).reduce((sum, row) => sum + row.gold_delta, 0)
           + rows.filter((row) => row.source_id === completion.id).reduce((sum, row) => sum + row.gold_delta, 0);
+        let lastCalculationRevision = log.sync_version;
+        const existing = nextStreaksBySubject.get(subject);
+        if (existing && BigInt(existing.calculation_revision) > BigInt(lastCalculationRevision)) {
+          lastCalculationRevision = existing.calculation_revision;
+        }
         if (desired.gold > paid) {
           const sync = nextOrdinal();
           const key = `${subject}:streak:${sync}`;
@@ -834,15 +890,16 @@ export class VaultEconomyStore {
             },
             created_at: this.nowIso(), sync_version: sync,
           }));
+          lastCalculationRevision = sync;
         }
-        const existing = nextStreaksBySubject.get(subject);
         const paidNow = paid + rows.filter((row) => row.source_id === completion.id).reduce((sum, row) => sum + row.gold_delta, 0);
-        if (!existing || existing.successful_count !== count || existing.paid_gold !== paidNow) {
+        if (!existing || existing.successful_count !== count || existing.paid_gold !== paidNow
+          || existing.calculation_revision !== lastCalculationRevision) {
           nextStreaksBySubject.set(subject, {
             id: existing?.id ?? newId(), workspace_id: this.repo.workspaceId, habit_id: habitId,
             schedule_revision_id: log.schedule_revision_id, occurrence_key: log.occurrence_key,
             subject_key: subject, successful_count: Math.max(1, count), paid_gold: paidNow,
-            calculation_revision: existing?.calculation_revision ?? log.sync_version,
+            calculation_revision: lastCalculationRevision,
             updated_at: this.nowIso(), sync_version: existing?.sync_version ?? log.sync_version,
           });
           streaksDirty = true;

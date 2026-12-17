@@ -5,7 +5,8 @@ import { MemoryVaultFs } from "../fs";
 import { parseVaultDocument } from "../frontmatter";
 import {
   VaultEconomyStore, VAULT_CHARACTER_PATH, VAULT_COMPLETIONS_PATH, VAULT_ESTIMATES_PATH,
-  VAULT_HABIT_LOGS_PATH, VAULT_LEDGER_PATH, VAULT_PENDING_COMMANDS_PATH, VAULT_PURCHASES_PATH,
+  VAULT_HABIT_LOGS_PATH, VAULT_HABIT_STREAKS_PATH, VAULT_LEDGER_PATH, VAULT_PENDING_COMMANDS_PATH,
+  VAULT_PURCHASES_PATH, VAULT_SCHEDULE_REVISIONS_PATH,
 } from "../economy-store";
 import { VaultRepository } from "../repository";
 import { readVaultManifest } from "../manifest";
@@ -196,5 +197,47 @@ describe("VaultEconomyStore two-phase confirmation", () => {
     expect(snapshot.total.level).toBeGreaterThanOrEqual(2);
     expect(snapshot.stats.stat1?.confirmed.total).toBe(100);
     expect(snapshot.stats.stat1?.total.total).toBe(160);
+  });
+
+  it("persists schedule revisions and computes a multi-day habit streak", async () => {
+    const fs = new MemoryVaultFs();
+    const repo = await VaultRepository.open(fs, { deviceId: DEVICE, now: () => "2026-12-11T10:00:00.000Z" });
+    const store = new VaultEconomyStore(fs, repo, { deviceId: DEVICE, now: () => "2026-12-15T10:00:00.000Z" });
+    const habit = await repo.create("habit", {
+      title: "Медитация", difficulty: "medium",
+      recurrence: { dtstart_local: "2026-12-10T08:00:00", tzid: "Europe/Moscow", rrule: "FREQ=DAILY" },
+      active_from: "2026-12-10",
+    });
+    const revisions = (await fs.readText(VAULT_SCHEDULE_REVISIONS_PATH)).trim().split("\n").map((line) => JSON.parse(line) as Record<string, unknown>);
+    expect(revisions).toHaveLength(1);
+    expect(revisions[0]).toMatchObject({
+      id: habit.recurrence.schedule_revision_id, owner_type: "habit", owner_id: habit.id,
+      effective_from: "2026-12-10T08:00:00",
+    });
+
+    const days = ["2026-12-10", "2026-12-11", "2026-12-12"];
+    for (const [index, day] of days.entries()) {
+      await store.stageHabitCompletion(habit.id, `${day}T08:00:00`);
+      await store.commitEconomyBatch({ authorityMode: "local_git", committedOid: `abc0000${index}` });
+    }
+    const ledger = (await fs.readText(VAULT_LEDGER_PATH)).trim().split("\n").map((line) => JSON.parse(line) as { gold_delta: number; xp_delta: number; event_type: string });
+    expect(ledger.map((row) => row.gold_delta)).toEqual([10, 10, 11]);
+    expect(ledger.filter((row) => row.event_type === "streak_adjustment")).toHaveLength(0);
+    const streaks = (await fs.readText(VAULT_HABIT_STREAKS_PATH)).trim().split("\n").map((line) => JSON.parse(line) as { successful_count: number; paid_gold: number; calculation_revision: string; occurrence_key: string });
+    expect(streaks.map((row) => row.successful_count)).toEqual([1, 2, 3]);
+    expect(streaks.map((row) => row.paid_gold)).toEqual([10, 10, 11]);
+    expect(streaks.find((row) => row.occurrence_key === "2026-12-12T08:00:00")?.calculation_revision).toBe("3");
+    expect((await store.economyView()).confirmedGold).toBe(31);
+  });
+
+  it("duplicate ledger award keys fail with VAULT_ECONOMY_MISMATCH instead of inflating balances", async () => {
+    const { fs, repo, store } = await setup();
+    const task = await repo.create("task", { title: "Честная", difficulty: "easy", priority: "medium" });
+    await store.stageTaskCompletion(task.id);
+    await store.commitEconomyBatch({ authorityMode: "local_git", committedOid: "aaaa0001" });
+    const original = await fs.readText(VAULT_LEDGER_PATH);
+    await fs.writeTextAtomic(VAULT_LEDGER_PATH, `${original.trim()}\n${original}`);
+    await expect(store.loadLedger()).rejects.toMatchObject({ code: "VAULT_ECONOMY_MISMATCH" });
+    await expect(store.verifyProjection()).rejects.toMatchObject({ code: "VAULT_ECONOMY_MISMATCH" });
   });
 });

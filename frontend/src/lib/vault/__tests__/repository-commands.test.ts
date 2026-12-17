@@ -4,7 +4,8 @@ import type { EntityMap } from "../../domain/contracts";
 import { VaultError } from "../../domain/errors";
 import { MemoryVaultFs, type VaultFs, type VaultListOptions, type VaultStat, type VaultWatchListener, type VaultWatchSubscription, type VaultWriteOptions } from "../fs";
 import { entityToVaultDocument, parseVaultDocument, serializeVaultDocument } from "../frontmatter";
-import { VaultRepository, VAULT_TX_JOURNAL_PATH, vaultSnapshotToEntities } from "../repository";
+import { VaultRepository, VAULT_SCHEDULE_REVISIONS_LOG_PATH, VAULT_TX_JOURNAL_PATH, vaultSnapshotToEntities } from "../repository";
+import { nextEffectiveFrom } from "../../domain/schedule";
 
 const DEVICE = "0193a4c0-9999-7000-8000-111111111111";
 
@@ -195,6 +196,40 @@ describe("VaultTransaction journal, rollback and recovery", () => {
   it("recoverInterruptedTransaction is idempotent on an empty vault", async () => {
     const { repo } = await setup();
     expect(repo.collections().task).toEqual([]);
+  });
+});
+
+describe("vault recurrence revisions", () => {
+  it("appends immutable schedule revisions only when the recurrence rule changes", async () => {
+    const { fs, commands } = await setup();
+    const rule = { dtstart_local: "2026-12-12T08:00:00", tzid: "Europe/Moscow", rrule: "FREQ=DAILY" };
+    const habit = await commands.create("habit", { title: "Зарядка", recurrence: rule, active_from: "2026-12-12" });
+    const log = async () => (await fs.readText(VAULT_SCHEDULE_REVISIONS_LOG_PATH)).trim().split("\n")
+      .map((line) => JSON.parse(line) as Record<string, unknown>);
+    const first = await log();
+    expect(first).toHaveLength(1);
+    expect(first[0]).toMatchObject({
+      id: habit.recurrence?.schedule_revision_id, owner_type: "habit", owner_id: habit.id,
+      effective_from: rule.dtstart_local, rrule: rule.rrule,
+    });
+
+    const unchanged = await commands.update("habit", habit.id, { recurrence: rule });
+    expect(unchanged.recurrence?.schedule_revision_id).toBe(habit.recurrence?.schedule_revision_id);
+    expect(await log()).toHaveLength(1);
+
+    const changedRule = { ...rule, dtstart_local: "2026-12-12T09:00:00" };
+    const changed = await commands.update("habit", habit.id, { recurrence: changedRule });
+    expect(changed.recurrence?.schedule_revision_id).not.toBe(habit.recurrence?.schedule_revision_id);
+    const rows = await log();
+    expect(rows).toHaveLength(2);
+    expect(rows[1]).toMatchObject({
+      id: changed.recurrence?.schedule_revision_id, owner_id: habit.id,
+      effective_from: nextEffectiveFrom(changedRule.dtstart_local, changedRule.tzid, Date.parse(changed.updated_at)),
+    });
+
+    await expect(commands.create("task", {
+      title: "Повтор с датой", recurrence: rule, scheduled_date: "2026-12-12",
+    })).rejects.toMatchObject({ code: "INVALID_ENTITY" });
   });
 });
 

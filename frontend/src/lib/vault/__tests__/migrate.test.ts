@@ -7,6 +7,8 @@ import { completionOnTime, habitAward, taskAward } from "../../domain/task-award
 import { MemoryVaultFs } from "../fs";
 import { parseVaultDocument } from "../frontmatter";
 import { migrateDexieWorkspaceToVault, migrateJsonBackupToVault } from "../migrate";
+import { VaultEconomyStore } from "../economy-store";
+import { VaultRepository } from "../repository";
 
 const WS = "local:0193a4f2-7c41-7b20-9a10-4f21c088e999";
 const DEVICE = "0193a4c0-9999-7000-8000-111111111111";
@@ -255,6 +257,39 @@ describe("migrateDexieWorkspaceToVault", () => {
     await expect(migrateDexieWorkspaceToVault(db, target)).rejects.toMatchObject({ code: "VAULT_TARGET_NOT_EMPTY" });
     expect(await target.readText("notes/foreign.md")).toBe("чужие заметки\n");
     expect(await target.exists(".questlog/vault.json")).toBe(false);
+    db.close();
+  });
+
+  it("writes staging pending commands the Vault economy store can parse", async () => {
+    const db = openDb();
+    const openTask = { ...task1, id: "0193a4f2-7c41-7b20-9a10-4f21c088e104", title: "Открытая", status: "open" as const, completed_at: null, stat_id: null };
+    await db.tasks.add(openTask as never);
+    await db.tasks.add(task1 as never);
+    await db.rewards.add(realReward as never);
+    await db.inventory_purchases.add(pendingPurchase as never);
+    const award = taskAward("medium", "medium", "normal", "normal", false);
+    const estimate = {
+      id: "0193a4f2-7c41-7b20-9a10-4f21c088e650", workspace_id: WS, task_id: openTask.id,
+      command_id: "0193a4f2-7c41-7b20-9a10-4f21c088e651", completed_at: TS, formula_version: "rpg-v1" as const,
+      stat_id: null,
+      calculation_snapshot: {
+        reward_policy: "normal" as const, reward_mode: "normal" as const, on_time: false, difficulty: "medium" as const,
+        priority: "medium" as const, effective_deadline: null, xp_awarded: award.xp, gold_awarded: award.gold,
+      },
+    };
+    await db.completion_estimates.add(estimate as never);
+    const target = new MemoryVaultFs();
+    const report = await migrateDexieWorkspaceToVault(db, target);
+    expect(report.counts.pendingEstimates).toBe(1);
+    expect(report.counts.pendingPurchases).toBe(1);
+    const repo = await VaultRepository.open(target, { deviceId: DEVICE });
+    const store = new VaultEconomyStore(target, repo, { deviceId: DEVICE });
+    const staging = await store.loadStaging();
+    expect(staging.commands).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: "task.complete", command_id: estimate.command_id, estimate_id: estimate.id, task_id: openTask.id }),
+      expect.objectContaining({ kind: "reward.purchase", command_id: pendingPurchase.command_id, purchase_id: pendingPurchase.id, reward_id: REAL_REWARD }),
+    ]));
+    expect(staging.estimates).toHaveLength(1);
     db.close();
   });
 });

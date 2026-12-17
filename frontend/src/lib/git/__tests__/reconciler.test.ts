@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ActivityCompletion, AuthoritativePurchase, EntityMap, HabitLog, ScheduleRevision } from "../../domain/contracts";
+import { uuidSchema, type ActivityCompletion, type AuthoritativePurchase, type EntityMap, type HabitLog, type ScheduleRevision } from "../../domain/contracts";
 
 type Habit = EntityMap["habit"];
 import type { Ledger } from "../../domain/economy";
@@ -171,7 +171,12 @@ describe("LedgerReconciler", () => {
     expect(result.streakAdjustments).toHaveLength(1);
     expect(result.streakAdjustments[0]?.gold_delta).toBe(1);
     expect(result.streakAdjustments[0]?.award_key).toContain(":streak:");
-    expect(result.habitStreaks.find((row) => row.occurrence_key === "2026-12-11T08:00:00")?.successful_count).toBe(3);
+    expect(uuidSchema.safeParse(result.streakAdjustments[0]?.id).success).toBe(true);
+    expect(new Set(result.habitStreaks.map((row) => row.id)).size).toBe(result.habitStreaks.length);
+    for (const row of result.habitStreaks) expect(uuidSchema.safeParse(row.id).success, row.id).toBe(true);
+    const adjusted = result.habitStreaks.find((row) => row.occurrence_key === "2026-12-11T08:00:00");
+    expect(adjusted?.successful_count).toBe(3);
+    expect(adjusted?.calculation_revision).toBe(result.streakAdjustments[0]?.sync_version);
   });
 });
 

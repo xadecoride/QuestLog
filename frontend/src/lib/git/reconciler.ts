@@ -41,6 +41,15 @@ function byCreatedThenId<T extends { created_at: string; id: string }>(a: T, b: 
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
+const ZERO_TEN = (value: number): string => {
+  const text = String(Math.max(0, Math.trunc(value)));
+  return text.length >= 10 ? text.slice(-10) : text.padStart(10, "0");
+};
+// Deterministic UUIDv7-shaped id for synthetic ledger rows (last group = 12 hex).
+function syntheticId(prefix: "4e", revision: number): string {
+  return `0193a4f2-7c41-7b20-9a10-${prefix}${ZERO_TEN(revision)}`;
+}
+
 function unionBy<T extends { id: string }>(ours: T[], theirs: T[]): T[] {
   const byId = new Map<string, T>();
   for (const row of theirs) byId.set(row.id, row);
@@ -158,13 +167,18 @@ export function reconcileLedgers(
       }));
       const desired = habitAward(habit.difficulty, count);
       const paid = paidBySubject.get(subject) ?? 0;
+      let calculationRevision = log.sync_version;
+      const existing = streakRows.get(subject);
+      if (existing && BigInt(existing.calculation_revision) > BigInt(calculationRevision)) {
+        calculationRevision = existing.calculation_revision;
+      }
       if (desired.gold > paid) {
         nextSync += 1;
         const sync = String(nextSync);
         const awardKey = `${subject}:streak:${sync}`;
         if (!ledgerKept.some((r) => r.award_key === awardKey)) {
           streakAdjustments.push({
-            id: `0193a4f2-7c41-7b20-9a10-4f21c088e${String(nextSync).padStart(4, "0")}`,
+            id: syntheticId("4e", nextSync),
             workspace_id: completion.workspace_id, award_key: awardKey,
             event_type: "streak_adjustment", source_id: completion.id, xp_delta: 0,
             gold_delta: desired.gold - paid, stat_id: null, stat_xp_delta: 0, formula_version: "rpg-v1",
@@ -177,17 +191,18 @@ export function reconcileLedgers(
             created_at: completion.completed_at, sync_version: sync,
           });
           paidBySubject.set(subject, paid + (desired.gold - paid));
+          calculationRevision = sync;
         }
       }
       const paidNow = paidBySubject.get(subject) ?? 0;
-      const existing = streakRows.get(subject);
-      if (!existing || existing.successful_count !== count || existing.paid_gold !== paidNow) {
+      if (!existing || existing.successful_count !== count || existing.paid_gold !== paidNow
+        || existing.calculation_revision !== calculationRevision) {
         streakRows.set(subject, {
-          id: existing?.id ?? `0193a4f2-7c41-7b20-9a10-4f21c088f${String(nextSync).padStart(4, "0")}`,
+          id: existing?.id ?? log.id,
           workspace_id: completion.workspace_id, habit_id: habit.id,
           schedule_revision_id: log.schedule_revision_id, occurrence_key: log.occurrence_key,
           subject_key: subject, successful_count: count, paid_gold: paidNow,
-          calculation_revision: existing?.calculation_revision ?? log.sync_version,
+          calculation_revision: calculationRevision,
           updated_at: completion.completed_at, sync_version: existing?.sync_version ?? log.sync_version,
         });
       }
