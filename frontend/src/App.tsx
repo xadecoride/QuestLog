@@ -358,7 +358,7 @@ function WorkspaceApp({ db, identity }: { db: WorkspaceDatabase; identity: Local
     void run(() => commands.reorderTask(task.id, { expected: task, placement: { project_id: task.project_id, section_id: task.section_id, parent_task_id: task.parent_task_id }, anchor, side })).then(moved).catch(() => {});
   }
 
-  return <TooltipProvider delayDuration={400}><div className="flex h-[calc(100dvh*var(--ql-zoom-inv,1))] min-h-0 overflow-hidden">
+  return <TooltipProvider delayDuration={400}><div className="vault-safe-area flex h-[calc(100dvh*var(--ql-zoom-inv,1))] min-h-0 overflow-hidden">
     <a href="#main-content" className="sr-only fixed left-3 top-3 z-[80] rounded-sm bg-primary px-3 py-2 text-background focus:not-sr-only">Перейти к задачам</a>
     <AppSidebar {...sidebar} />
     <div className="flex min-w-0 flex-1 flex-col">

@@ -128,6 +128,7 @@ export function VaultMigrationDialog({ db, busy, onClose, onRestoreFocus }: {
               </p>
               <p className="font-mono">ждёт подтверждения: {report.pendingEstimatedGold} G · удалённых (trash): {report.tombstones.length}</p>
               <p>Исходные данные не изменены. Старые JSON-копии и браузерная база остаются на месте.</p>
+              <p>Перенос — одноразовый снимок: интерфейс продолжает работать с локальной базой браузера, а новые изменения в Vault сами не попадают до переключения UI на файлы.</p>
             </div>
           : null}
       </section>

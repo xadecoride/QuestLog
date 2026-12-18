@@ -98,12 +98,17 @@ export function OnboardingVaultDialog({ db, onClose, onRestoreFocus }: {
   return <>
     <EditorDialog
       title="Vault Mode"
-      description="Локальная папка Markdown — источник истины. Сервер синхронизации не требуется."
+      description="Локальная папка Markdown: перенос данных, Git-панель и файловый RPG-движок."
       busy={busy}
       onClose={onClose}
       onRestoreFocus={onRestoreFocus}
     >
       <div className="space-y-3">
+        <p className="border px-2 py-1.5 text-[11px] text-muted-foreground">
+          Сейчас список задач интерфейса хранится в локальной базе браузера (IndexedDB). Выбранная папка Vault используется для
+          Git-панели и одноразового переноса данных; автоматической записи новых задач в файлы ещё нет — переключение UI на Vault
+          запланировано отдельным этапом.
+        </p>
         <Button variant="outline" className="min-h-11 w-full justify-start gap-2" disabled={busy} onClick={() => void act(createVault)}>
           <Plus className="size-4" aria-hidden="true" /> Создать новый Vault
         </Button>

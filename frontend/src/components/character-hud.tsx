@@ -65,7 +65,7 @@ export function CharacterHud({ economy, stats, createDefaults, onOpen }: Props) 
       ) : (
         <div className="space-y-2">
           <p className="text-[10px] text-muted-foreground">Характеристики не созданы.</p>
-          <Button variant="outline" className="h-7 w-full text-[10px] max-sm:h-11" onClick={createDefaults}>Создать рекомендуемые характеристики</Button>
+          <Button variant="outline" className="h-auto min-h-7 w-full whitespace-normal px-2 py-1 text-[10px] leading-tight max-sm:min-h-11" onClick={createDefaults}>Создать рекомендуемые характеристики</Button>
         </div>
       )}
     </section>
