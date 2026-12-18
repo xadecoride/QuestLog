@@ -230,6 +230,40 @@ describe("VaultEconomyStore two-phase confirmation", () => {
     expect((await store.economyView()).confirmedGold).toBe(31);
   });
 
+  it("adds a positive late-sync streak adjustment when an earlier habit day is committed after later days", async () => {
+    const fs = new MemoryVaultFs();
+    const repo = await VaultRepository.open(fs, { deviceId: DEVICE, now: () => "2026-12-11T10:00:00.000Z" });
+    const store = new VaultEconomyStore(fs, repo, { deviceId: DEVICE, now: () => "2026-12-15T10:00:00.000Z" });
+    const habit = await repo.create("habit", {
+      title: "Чтение", difficulty: "medium",
+      recurrence: { dtstart_local: "2026-12-10T08:00:00", tzid: "Europe/Moscow", rrule: "FREQ=DAILY" },
+      active_from: "2026-12-10",
+    });
+    for (const [index, day] of ["2026-12-12", "2026-12-11", "2026-12-10"].entries()) {
+      await store.stageHabitCompletion(habit.id, `${day}T08:00:00`);
+      await store.commitEconomyBatch({ authorityMode: "local_git", committedOid: `def0000${index}` });
+    }
+    const ledger = (await fs.readText(VAULT_LEDGER_PATH)).trim().split("\n").map((line) => JSON.parse(line) as { gold_delta: number; event_type: string; source_id: string; award_key: string });
+    expect(ledger.map((row) => row.gold_delta)).toEqual([10, 10, 10, 1]);
+    expect(ledger.filter((row) => row.event_type === "streak_adjustment")).toHaveLength(1);
+    expect(ledger.at(-1)?.award_key).toContain(":streak:");
+    const streaks = (await fs.readText(VAULT_HABIT_STREAKS_PATH)).trim().split("\n").map((line) => JSON.parse(line) as { successful_count: number; paid_gold: number; occurrence_key: string });
+    expect(streaks.find((row) => row.occurrence_key === "2026-12-12T08:00:00")).toMatchObject({ successful_count: 3, paid_gold: 11 });
+    expect((await store.economyView()).confirmedGold).toBe(31);
+  });
+
+  it("rejects completing a habit occurrence in the future", async () => {
+    const fs = new MemoryVaultFs();
+    const repo = await VaultRepository.open(fs, { deviceId: DEVICE, now: () => "2026-12-11T10:00:00.000Z" });
+    const store = new VaultEconomyStore(fs, repo, { deviceId: DEVICE, now: () => "2026-12-12T10:00:00.000Z" });
+    const habit = await repo.create("habit", {
+      title: "Будущая", difficulty: "easy",
+      recurrence: { dtstart_local: "2026-12-14T08:00:00", tzid: "Europe/Moscow", rrule: "FREQ=DAILY" },
+      active_from: "2026-12-10",
+    });
+    await expect(store.stageHabitCompletion(habit.id, "2026-12-14T08:00:00")).rejects.toMatchObject({ code: "FUTURE_OCCURRENCE" });
+  });
+
   it("duplicate ledger award keys fail with VAULT_ECONOMY_MISMATCH instead of inflating balances", async () => {
     const { fs, repo, store } = await setup();
     const task = await repo.create("task", { title: "Честная", difficulty: "easy", priority: "medium" });
