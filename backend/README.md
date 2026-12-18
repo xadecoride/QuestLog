@@ -7,8 +7,12 @@ part of the default user path. The web app defaults to Vault Mode
 runner network activity, no auth/sync panels. Enable the legacy profile at
 build time with `VITE_ENABLE_LEGACY_HTTP_SYNC=true` to restore the previous
 server-sync UX. CI keeps a dedicated backend job (`go -C backend test -race
-./...`) so the legacy server stays regression-tested, but user data in
-Vault Mode lives entirely in local Markdown files (see `../MIGRATION.md`).
+./...`) so the legacy server stays regression-tested.
+
+**Audit note (2026-12-18):** the Markdown Vault layer, migration wizard and
+Git panel exist, but the main task UI still reads/writes IndexedDB
+(`questlog::<workspace_id>`); creating a Vault does not make task CRUD file-backed
+yet. See `../AUDIT_REPORT.md` and `../MIGRATION.md` for the exact boundary.
 
 ## Running the legacy server
 

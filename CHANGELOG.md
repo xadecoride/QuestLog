@@ -2,6 +2,20 @@
 
 Все заметные архитектурные и продуктовые изменения проекта фиксируются в этом файле. Подробный журнал решений ведётся в `CLAUDE.md` (§10).
 
+## [Unreleased] 0.2.3+audit.2026-12-18
+
+### Fixed
+- Vault-слой: атомарная запись `schedule-revisions.jsonl` в той же транзакции, `PendingCommand`-конверты в миграторе, проверки дублей/отрицательного gold/дат привычек/лимитов покупок/повторного redeem, корректные UUIDv7 и `calculation_revision` в reconciler (коммиты `d59b3bc`, `df40297`).
+- UI/UX: 44px touch-цели на мобильных, шапка без перелива при 150% зуме, перенос текста кнопки характеристик, safe-area (`viewport-fit=cover`, `.vault-safe-area`), подключён `installVaultLifecycle`; Vault picker уведомляет Git-панель и передаёт `rootPath` в Tauri git2; `git_clone` передаёт `reference`; диалог конфликта читает ours/theirs из маркеров (коммит `d314c66` + текущая партия).
+- Android/CI: `SafBridgePlugin.kt` приведён к Tauri Plugin API, добавлен Rust-плагин `saf_bridge`, релизный workflow сохраняет Kotlin-файлы поверх `tauri android init`.
+
+### Changed
+- README/MIGRATION/CLAUDE.md §11–§12 и UI-onboarding честно фиксируют текущую границу: основной UI задач пока работает на IndexedDB, а Vault используется для одноразовой миграции, Git-панели и библиотечного файлового слоя.
+- Журнал аудита и ограничений среды: `AUDIT_REPORT.md`.
+
+### Known limitations (не выдаётся за реализованное)
+- Полное переключение UI-чтения/записи задач на Vault не выполнено; Tauri `git2` собран без https/ssh-фич; Android SAF/apk, Desktop-бандлы, Docker/ACME, реальные устройства и remote CI не проверены в этой среде.
+
 ## [Unreleased] 0.2.0-vault
 
 ### Added
