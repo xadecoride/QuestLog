@@ -38,8 +38,17 @@ else
     fail "deb: $deb is not an ar archive"
   elif command -v dpkg-deb >/dev/null 2>&1; then
     if dpkg-deb --info "$deb" >/dev/null 2>&1; then pass "deb: $deb"; else fail "deb: dpkg-deb --info failed for $deb"; fi
+  elif command -v ar >/dev/null 2>&1; then
+    members=$(ar t "$deb" 2>/dev/null || true)
+    if printf '%s\n' "$members" | grep -q '^debian-binary$' \
+      && printf '%s\n' "$members" | grep -q '^control\.tar' \
+      && printf '%s\n' "$members" | grep -q '^data\.tar'; then
+      pass "deb: $deb (ar archive: debian-binary/control/data)"
+    else
+      fail "deb: $deb missing required ar members"
+    fi
   else
-    pass "deb: $deb (ar magic; dpkg-deb unavailable)"
+    pass "deb: $deb (ar magic; dpkg-deb/ar unavailable)"
   fi
 fi
 
@@ -74,24 +83,51 @@ else
   fail "exe: $exe lacks MZ header"
 fi
 
-apk=$(find "$DIR" -maxdepth 2 -type f -name '*.apk' 2>/dev/null | grep -Ei 'arm64|aarch64' | head -1)
-if [ -z "$apk" ]; then
-  apk=$(find_first '*.apk')
-fi
-if [ -z "$apk" ]; then
-  fail "apk: no .apk artifact in $DIR"
-elif unzip -t "$apk" >/dev/null 2>&1; then
+apk_found=0
+while IFS= read -r apk; do
+  [ -n "$apk" ] || continue
+  apk_found=1
+  if ! unzip -t "$apk" >/dev/null 2>&1; then
+    fail "apk: $apk is not a valid zip/APK"
+    continue
+  fi
   case "$apk" in
     *arm64*|*aarch64*)
       size=$(stat -c%s "$apk")
-      if [ "$size" -le 20971520 ]; then pass "apk: $apk (${size} bytes <= 20 MiB)"; else fail "apk: $apk exceeds 20 MiB (${size} bytes)"; fi
+      listing=$(unzip -l "$apk")
+      if [ "$size" -gt 20971520 ]; then
+        fail "apk: $apk exceeds 20 MiB ($size bytes)"
+        continue
+      fi
+      if [[ "$listing" == *"lib/arm64-v8a/libquestlog_vault_fs.so"* ]]; then
+        pass "apk: $apk (${size} bytes <= 20 MiB, arm64-v8a lib present)"
+      else
+        fail "apk: $apk is arm64-named but has no lib/arm64-v8a native library"
+      fi
+      ;;
+    *x86_64*)
+      listing=$(unzip -l "$apk")
+      if [[ "$listing" == *"lib/x86_64/libquestlog_vault_fs.so"* ]]; then
+        pass "apk: $apk (x86_64 lib present)"
+      else
+        fail "apk: $apk is x86_64-named but has no lib/x86_64 native library"
+      fi
       ;;
     *)
-      pass "apk: $apk"
+      size=$(stat -c%s "$apk")
+      listing=$(unzip -l "$apk")
+      if [ "$size" -gt 20971520 ]; then
+        fail "apk: $apk exceeds 20 MiB ($size bytes)"
+      elif [[ "$listing" == *"lib/arm64-v8a/libquestlog_vault_fs.so"* || "$listing" == *"lib/x86_64/libquestlog_vault_fs.so"* ]]; then
+        pass "apk: $apk (${size} bytes <= 20 MiB, native library present)"
+      else
+        fail "apk: $apk has no recognized ABI native library"
+      fi
       ;;
   esac
-else
-  fail "apk: $apk is not a valid zip/APK"
+done < <(find "$DIR" -maxdepth 2 -type f -name '*.apk' 2>/dev/null | sort)
+if [ "$apk_found" -eq 0 ]; then
+  fail "apk: no .apk artifact in $DIR"
 fi
 
 if [ "$failures" -gt 0 ]; then

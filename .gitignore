@@ -20,3 +20,4 @@ questlog-root*.json
 
 # Rust (packaging/tauri, atom 5.1.02)
 target/
+packaging/tauri/gen/schemas/

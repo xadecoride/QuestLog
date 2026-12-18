@@ -61,3 +61,6 @@ export function createWorkspaceReader(db: WorkspaceDatabase) {
   };
 }
 
+/** Complete read-model shape consumed by the UI (Dexie and Vault modes). */
+export type WorkspaceData = NonNullable<Awaited<ReturnType<ReturnType<typeof createWorkspaceReader>>>["data"]>;
+

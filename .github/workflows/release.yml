@@ -208,34 +208,100 @@ jobs:
       - name: Build arm64 APK
         working-directory: packaging/tauri
         run: |
+          rm -rf gen/android/app/build/outputs/apk gen/android/dist
           for attempt in 1 2 3; do
             cargo tauri android build --target aarch64 --apk --features tauri,git2 && break
             echo "android build attempt $attempt failed (likely Maven 429); retrying in 30s"
             sleep 30
             if [ "$attempt" = "3" ]; then exit 1; fi
           done
+          version=$(node -p "require('./tauri.conf.json').version")
+          mkdir -p gen/android/dist
+          src=$(find gen/android/app/build/outputs/apk -name '*.apk' -printf '%T@ %p\n' | sort -n | tail -1 | cut -d' ' -f2-)
+          test -n "$src"
+          cp "$src" "gen/android/dist/QuestLog_${version}_arm64-v8a-raw.apk"
       - name: Build x86_64 APK (emulator)
         working-directory: packaging/tauri
         run: |
+          rm -rf gen/android/app/build/outputs/apk
           for attempt in 1 2 3; do
             cargo tauri android build --target x86_64 --apk --features tauri,git2 && break
             echo "android build attempt $attempt failed (likely Maven 429); retrying in 30s"
             sleep 30
             if [ "$attempt" = "3" ]; then exit 1; fi
           done
+          version=$(node -p "require('./tauri.conf.json').version")
+          mkdir -p gen/android/dist
+          src=$(find gen/android/app/build/outputs/apk -name '*.apk' -printf '%T@ %p\n' | sort -n | tail -1 | cut -d' ' -f2-)
+          test -n "$src"
+          cp "$src" "gen/android/dist/QuestLog_${version}_x86_64-raw.apk"
+      - name: Sign APKs (release keystore or ephemeral test key)
+        working-directory: packaging/tauri
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          build_tools="$ANDROID_HOME/build-tools/35.0.0"
+          zipalign="$build_tools/zipalign"
+          apksigner="$build_tools/apksigner"
+          work="$RUNNER_TEMP/apk-signing"
+          rm -rf "$work"
+          mkdir -p "$work"
+          version=$(node -p "require('./tauri.conf.json').version")
+          if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$work/release.keystore"
+            keystore="$work/release.keystore"
+            store_pass="${ANDROID_KEYSTORE_PASSWORD:?ANDROID_KEYSTORE_PASSWORD is required with keystore secret}"
+            key_alias="${ANDROID_KEY_ALIAS:?ANDROID_KEY_ALIAS is required with keystore secret}"
+            key_pass="${ANDROID_KEY_PASSWORD:-$store_pass}"
+            suffix=""
+          else
+            echo "::warning::Android signing secrets are not configured; signing APKs with an ephemeral test key (not upgrade-compatible)"
+            keytool -genkeypair -keystore "$work/test.keystore" -storepass testpass -keypass testpass \
+              -alias questlog-test -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=QuestLog Test, O=QuestLog, C=US" >/dev/null 2>&1
+            keystore="$work/test.keystore"
+            store_pass="testpass"
+            key_alias="questlog-test"
+            key_pass="testpass"
+            suffix="-test-signed"
+          fi
+          for abi in arm64-v8a x86_64; do
+            raw="gen/android/dist/QuestLog_${version}_${abi}-raw.apk"
+            aligned="gen/android/dist/QuestLog_${version}_${abi}-aligned.apk"
+            out="gen/android/dist/QuestLog_${version}_${abi}${suffix}.apk"
+            test -f "$raw"
+            "$zipalign" -f -p 4 "$raw" "$aligned"
+            "$apksigner" sign --ks "$keystore" --ks-key-alias "$key_alias" \
+              --ks-pass "pass:$store_pass" --key-pass "pass:$key_pass" \
+              --out "$out" "$aligned"
+            rm -f "$raw" "$aligned"
+          done
       - name: Smoke-check APK archives
         shell: bash
         run: |
           set -euo pipefail
-          find packaging/tauri/gen/android -name '*.apk' -print0 | while IFS= read -r -d '' apk; do
+          build_tools="$ANDROID_HOME/build-tools/35.0.0"
+          for abi in arm64-v8a x86_64; do
+            mapfile -t matches < <(find packaging/tauri/gen/android/dist -maxdepth 1 -name "*_${abi}*.apk" | sort)
+            test "${#matches[@]}" -eq 1
+            apk="${matches[0]}"
             unzip -t "$apk" >/dev/null
             test "$(stat -c%s "$apk")" -le 20971520
+            listing=$(unzip -l "$apk")
+            case "$listing" in
+              *"lib/${abi}/libquestlog_vault_fs.so"*) ;;
+              *) echo "missing native library for ${abi}"; exit 1 ;;
+            esac
+            "$build_tools/apksigner" verify "$apk"
           done
-          find packaging/tauri/gen/android -name '*.apk' | grep -q .
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-apks
-          path: packaging/tauri/gen/android/app/build/outputs/apk/**/*.apk
+          path: packaging/tauri/gen/android/dist/*.apk
           if-no-files-found: error
 
   publish-release:

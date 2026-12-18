@@ -4,6 +4,8 @@ import type { GitClient, GitConflictInfo, GitStatusResult } from "@/lib/git/clie
 import type { VaultFs } from "@/lib/vault/fs";
 import { parseConflictMarkers } from "@/lib/git/md-merge";
 import { errorMessage } from "@/lib/ui-errors";
+import { getActiveVaultSession } from "@/lib/vault/workspace";
+import { notifyVaultPicked } from "@/lib/vault/pick";
 import { Button } from "@/components/ui/button";
 
 const GitConflictDialog = lazy(() => import("./git-conflict-dialog").then((m) => ({ default: m.GitConflictDialog })));
@@ -102,6 +104,7 @@ export function GitPanel() {
       const picked = await pickVaultFolder();
       if (!picked) return; // cancelled in the OS picker
       await attach(picked.fs, picked.name, picked.rootPath);
+      notifyVaultPicked(picked);
     } catch (failure) {
       setError(errorMessage(failure));
     }
@@ -174,10 +177,10 @@ export function GitPanel() {
                   />
                 </label>
                 <div className="grid grid-cols-2 gap-1.5">
-                  <Button variant="outline" className="min-h-11" disabled={busy} onClick={() => void act(async () => { const r = await client.commit(messageText.trim() || "QuestLog: изменения"); return `Коммит ${r.oid.slice(0, 7)} создан.`; })}>Commit</Button>
-                  <Button variant="outline" className="min-h-11" disabled={busy} onClick={() => void act(async () => { const r = await client.pull(); return r.conflicts.length > 0 ? `Pull дал конфликты: ${r.conflicts.length}` : "Pull выполнен."; })}>Pull</Button>
+                  <Button variant="outline" className="min-h-11" disabled={busy} onClick={() => void act(async () => { const session = getActiveVaultSession(); const r = await client.commit(messageText.trim() || "QuestLog: изменения", session ? { beforeCommit: () => session.prepareGitCommit() } : undefined); if (session) await session.afterGitCommit(r.oid); return `Коммит ${r.oid.slice(0, 7)} создан.`; })}>Commit</Button>
+                  <Button variant="outline" className="min-h-11" disabled={busy} onClick={() => void act(async () => { const r = await client.pull(); await getActiveVaultSession()?.refresh(); return r.conflicts.length > 0 ? `Pull дал конфликты: ${r.conflicts.length}` : "Pull выполнен."; })}>Pull</Button>
                   <Button variant="outline" className="min-h-11" disabled={busy} onClick={() => void act(async () => { await client.push(); return "Push выполнен."; })}>Push</Button>
-                  <Button variant="secondary" className="min-h-11" disabled={busy} onClick={() => void act(async () => { await client.commit(messageText.trim() || "QuestLog: sync"); await client.pull(); await client.push(); return "Sync выполнен (commit → pull → push)."; })}>Sync</Button>
+                  <Button variant="secondary" className="min-h-11" disabled={busy} onClick={() => void act(async () => { const session = getActiveVaultSession(); const r = await client.commit(messageText.trim() || "QuestLog: sync", session ? { beforeCommit: () => session.prepareGitCommit() } : undefined); if (session) await session.afterGitCommit(r.oid); await client.pull(); await client.push(); await session?.refresh(); return "Sync выполнен (commit → pull → push)."; })}>Sync</Button>
                 </div>
                 <Button variant="ghost" className="min-h-11 w-full justify-start text-[11px]" disabled={busy} onClick={() => { if (fs) void refresh(client, fs); }}>
                   <RefreshCw className="size-3.5" aria-hidden="true" /> Обновить статус

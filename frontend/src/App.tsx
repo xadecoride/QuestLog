@@ -14,6 +14,9 @@ import type { EntityMap, LocalIdentity, Task } from "@/lib/domain/contracts";
 import { useOfflineShell } from "@/lib/pwa";
 import { useSync } from "@/lib/sync/use-sync";
 import { legacyHttpSyncEnabled } from "@/config/features";
+import { VAULT_PICKED_EVENT, restoreVaultFolder, type PickedVaultFolder } from "@/lib/vault/pick";
+import { openVault } from "@/lib/vault/manifest";
+import { openVaultSession, setActiveVaultSession, useVaultWorkspace, type VaultWorkspaceSession } from "@/lib/vault/workspace";
 import { handleZoomKey, resetUiZoom, useUiZoom, zoomIn, zoomOut } from "@/lib/ui-zoom";
 import type { TaskRowProps } from "@/components/task-row";
 import { effectiveDeadline, localDay } from "@/lib/domain/task-dates";
@@ -56,10 +59,15 @@ export default function App() {
 
 function WorkspaceApp({ db, identity }: { db: WorkspaceDatabase; identity: LocalIdentity }) {
   const deviceId = identity.device_id, activeIdentity = useActiveIdentity(), offline = useOfflineShell();
-  const changedWorkspace = !!activeIdentity?.error || !!activeIdentity?.identity && JSON.stringify(activeIdentity.identity) !== JSON.stringify(identity);
-  const commands = useMemo(() => new LocalCommands(db, deviceId), [db, deviceId]);
+  const [vault, setVault] = useState<VaultWorkspaceSession | null>(null);
+  const vaultRef = useRef<VaultWorkspaceSession | null>(null);
+  const changedWorkspace = !vault && (!!activeIdentity?.error || !!activeIdentity?.identity && JSON.stringify(activeIdentity.identity) !== JSON.stringify(identity));
+  const dexieCommands = useMemo(() => new LocalCommands(db, deviceId), [db, deviceId]);
+  const commands = vault ? vault.commands : dexieCommands;
   const [queryAttempt, setQueryAttempt] = useState(0);
-  const result = useWorkspaceData(db, queryAttempt);
+  const dexieResult = useWorkspaceData(db, queryAttempt);
+  const vaultResult = useVaultWorkspace(vault, queryAttempt);
+  const result = vault ? vaultResult : dexieResult;
   const [view, setView] = useState<WorkspaceView>("today"), [projectId, setProjectId] = useState<string | null>(null);
   const [composerProject, setComposerProject] = useState<string | null>(null), [mode, setMode] = useState<ComposerMode>("task");
   const [selected, setSelected] = useState<string | null>(null), [editing, setEditing] = useState<string | null>(null);
@@ -77,6 +85,67 @@ function WorkspaceApp({ db, identity }: { db: WorkspaceDatabase; identity: Local
   const pendingFocus = useRef<{ id: string | null; removed: string } | null>(null);
   const data = result?.data;
   const tasks = data?.tasks ?? [], projects = data?.projects ?? [], sections = data?.sections ?? [], tags = data?.tags ?? [], stats = data?.stats ?? [];
+
+  // Vault Mode activation: restore a previously picked folder on boot, and
+  // switch the whole read/write path when the onboarding dialog publishes a
+  // freshly created/opened/cloned vault. Any unusable stored handle falls back
+  // to the legacy Dexie workspace without deleting data.
+  useEffect(() => {
+    let cancelled = false;
+    const adopt = (session: VaultWorkspaceSession) => {
+      if (cancelled) { session.dispose(); return; }
+      vaultRef.current?.dispose();
+      vaultRef.current = session;
+      setActiveVaultSession(session);
+      setVault(session);
+      setSaveError("");
+    };
+    const activate = async (picked: PickedVaultFolder) => {
+      try {
+        // Only folders that already carry a Vault manifest switch the task UI;
+        // picking an arbitrary Git repo in the Source Control panel must not
+        // initialize a new vault or dirty that repository with extra files.
+        await openVault(picked.fs);
+        const session = await openVaultSession(picked, db, deviceId);
+        if (session.getState().error) {
+          const failure = session.getState().error;
+          session.dispose();
+          throw failure;
+        }
+        adopt(session);
+      } catch (error) {
+        if (!cancelled && !(error instanceof Error && error.message === "VAULT_NOT_OPEN")) setSaveError(errorMessage(error));
+      }
+    };
+    void (async () => {
+      try {
+        const picked = await restoreVaultFolder();
+        if (!picked || cancelled) return;
+        await openVault(picked.fs);
+        const session = await openVaultSession(picked, db, deviceId);
+        if (cancelled) { session.dispose(); return; }
+        if (session.getState().error) { session.dispose(); return; }
+        vaultRef.current?.dispose();
+        vaultRef.current = session;
+        setActiveVaultSession(session);
+        setVault(session);
+      } catch { /* stored handle unavailable: keep the Dexie workspace */ }
+    })();
+    const onPicked = (event: Event) => {
+      const detail = (event as CustomEvent<PickedVaultFolder>).detail;
+      if (detail?.fs) void activate(detail);
+    };
+    globalThis.addEventListener?.(VAULT_PICKED_EVENT, onPicked);
+    return () => {
+      cancelled = true;
+      globalThis.removeEventListener?.(VAULT_PICKED_EVENT, onPicked);
+    };
+  }, [db, deviceId]);
+  useEffect(() => () => {
+    vaultRef.current?.dispose();
+    vaultRef.current = null;
+    setActiveVaultSession(null);
+  }, []);
   const habits = data?.habits ?? [], revisions = data?.scheduleRevisions ?? [], habitLogs = [...(data?.habitLogs ?? []), ...(data?.authoritativeHabitLogs ?? [])];
   const taskRecords = [...(data?.taskOccurrences ?? []), ...(data?.authoritativeTaskOccurrences ?? [])];
   const showRpg = data?.preferences.show_rpg ?? true, feedbackEnabled = data?.preferences.completion_feedback ?? true;
@@ -179,7 +248,7 @@ function WorkspaceApp({ db, identity }: { db: WorkspaceDatabase; identity: Local
   const title = view === "project" ? currentProject?.title ?? "Проект недоступен" : viewLabels[view];
   const date = new Intl.DateTimeFormat("ru-RU", { day: "2-digit", month: "2-digit", year: "numeric" }).format(now);
   const busy = pending > 0, unavailable = !data || !!result?.error || changedWorkspace;
-  const sync = useSync(db, identity, unavailable || !legacyHttpSyncEnabled, dialog?.kind === "data");
+  const sync = useSync(db, identity, unavailable || !legacyHttpSyncEnabled || !!vault, dialog?.kind === "data");
   const uiZoom = useUiZoom();
   useEffect(() => {
     function onZoomKey(event: KeyboardEvent) {
@@ -406,7 +475,7 @@ function WorkspaceApp({ db, identity }: { db: WorkspaceDatabase; identity: Local
       {dialog?.kind === "project" ? <ProjectEditor key={dialog.id ?? "new"} {...commonDialog} project={(dialog.id ? projectById.get(dialog.id) : undefined) ?? dialog.project ?? null} sections={sections} stats={stats} onCreated={(item) => navigate("project", item.id)} /> : null}
       {dialog?.kind === "tags" ? <TagEditor {...commonDialog} tags={tags} stats={stats} /> : null}
       {dialog?.kind === "move" && dialog.task ? <MoveTaskDialog key={dialog.task.id} {...commonDialog} task={dialog.task} tasks={tasks} projects={projects} sections={sections} onMoved={moved} /> : null}
-    {dialog?.kind === "data" ? <DataDialog db={db} identity={identity} sync={sync} busy={busy} changed={changedWorkspace} offline={offline} onClose={commonDialog.onClose} onRestoreFocus={restoreFocus} /> : null}
+    {dialog?.kind === "data" ? <DataDialog db={db} identity={identity} sync={sync} busy={busy} changed={changedWorkspace} offline={offline} vaultName={vault?.picked.name} onClose={commonDialog.onClose} onRestoreFocus={restoreFocus} /> : null}
     {dialog?.kind === "character" ? <CharacterDialog {...commonDialog} stats={stats} preferences={{ show_rpg: showRpg, completion_feedback: feedbackEnabled }} /> : null}
       {dialog?.kind === "shop" ? <ShopDialog {...commonDialog} rewards={data?.rewards ?? []} purchases={data?.purchases ?? []} habits={habits} revisions={revisions} habitLogs={habitLogs} authoritativeHabitLogs={data?.authoritativeHabitLogs ?? []} history={history} confirmedGold={data?.economy.confirmedGold ?? 0} pendingGold={data?.economy.pendingGold ?? 0} projects={projects} now={now} /> : null}
       {dialog?.kind === "vault" ? <OnboardingVaultDialog db={db} onClose={commonDialog.onClose} onRestoreFocus={restoreFocus} /> : null}

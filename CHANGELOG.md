@@ -5,16 +5,17 @@
 ## [Unreleased] 0.2.3+audit.2026-12-18
 
 ### Fixed
+- Артефакты релиза v0.2.3: APK пересобирается раздельно для arm64-v8a и x86_64 (раньше x86_64 перезаписывал общий `universal` APK), подписывается (`zipalign` + `apksigner`, secrets или явно помеченный `-test-signed` fallback) и проверяется нативной библиотекой ABI; `MainActivity` использует публичный `onWebViewCreate` вместо несуществующего `webView`; Windows-бинарник получает GUI-subsystem (`windows_subsystem = "windows"`); исправлены description/publisher/category и дублирующиеся Linux-depends (свежие `.deb`/`.rpm` собраны и проверены локально); `smoke-packages.sh` проверяет AR-члены deb и ABI-библиотеки APK.
 - Vault-слой: атомарная запись `schedule-revisions.jsonl` в той же транзакции, `PendingCommand`-конверты в миграторе, проверки дублей/отрицательного gold/дат привычек/лимитов покупок/повторного redeem, корректные UUIDv7 и `calculation_revision` в reconciler (коммиты `d59b3bc`, `df40297`).
 - UI/UX: 44px touch-цели на мобильных, шапка без перелива при 150% зуме, перенос текста кнопки характеристик, safe-area (`viewport-fit=cover`, `.vault-safe-area`), подключён `installVaultLifecycle`; Vault picker уведомляет Git-панель и передаёт `rootPath` в Tauri git2; `git_clone` передаёт `reference`; диалог конфликта читает ours/theirs из маркеров (коммит `d314c66` + текущая партия).
 - Android/CI: `SafBridgePlugin.kt` приведён к Tauri Plugin API, добавлен Rust-плагин `saf_bridge`, релизный workflow сохраняет Kotlin-файлы поверх `tauri android init`.
 
 ### Changed
-- README/MIGRATION/CLAUDE.md §11–§12 и UI-onboarding честно фиксируют текущую границу: основной UI задач пока работает на IndexedDB, а Vault используется для одноразовой миграции, Git-панели и библиотечного файлового слоя.
-- Журнал аудита и ограничений среды: `AUDIT_REPORT.md`.
+- **UI → Vault:** при активном Vault (создание/открытие/восстановление валидного handle) задачи, привычки, магазин, характеристики и AI-Accept читают и пишут `.md`/`.questlog` файлы через `VaultWorkspaceSession`/`VaultUiCommands`; Git-коммит валидирует staging и подтверждает ledger. Без активного Vault остаётся Dexie-fallback; DataDialog/onboarding показывают текущий режим. `GitPanel` подтверждает экономику до коммита (hook после secret scan) и обновляет `confirmed_head_oid`.
+- README/MIGRATION/CLAUDE.md §11–§12 обновлены фактической границей Vault Mode и результатами проверки артефактов; журнал аудита и ограничений среды — `AUDIT_REPORT.md`.
 
 ### Known limitations (не выдаётся за реализованное)
-- Полное переключение UI-чтения/записи задач на Vault не выполнено; Tauri `git2` собран без https/ssh-фич; Android SAF/apk, Desktop-бандлы, Docker/ACME, реальные устройства и remote CI не проверены в этой среде.
+- Реальный перезапуск браузера/Tauri с сохранённым FSA/Tauri handle, Tauri `git2` с https/ssh-фичами, Android SAF/apk (SDK/эмулятор), свежие Windows EXE и локальная сборка AppImage (sysroot `linuxdeploy`), Docker/ACME, реальные устройства, quota/power loss, p95 и remote CI не проверены в этой среде; main JS вырос до 724.86 kB / 220.28 kB gzip.
 
 ## [Unreleased] 0.2.0-vault
 

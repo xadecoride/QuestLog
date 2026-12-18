@@ -105,9 +105,9 @@ export function OnboardingVaultDialog({ db, onClose, onRestoreFocus }: {
     >
       <div className="space-y-3">
         <p className="border px-2 py-1.5 text-[11px] text-muted-foreground">
-          Сейчас список задач интерфейса хранится в локальной базе браузера (IndexedDB). Выбранная папка Vault используется для
-          Git-панели и одноразового переноса данных; автоматической записи новых задач в файлы ещё нет — переключение UI на Vault
-          запланировано отдельным этапом.
+          Vault Mode переключает задачи, привычки и награды на выбранную папку Markdown: после создания или открытия Vault
+          интерфейс читает и пишет файлы (<span className="font-mono">tasks/</span>, <span className="font-mono">.questlog/ledger/</span>). Прежняя
+          браузерная база IndexedDB не удаляется и используется, пока Vault не активен. Награды подтверждаются Git-коммитом.
         </p>
         <Button variant="outline" className="min-h-11 w-full justify-start gap-2" disabled={busy} onClick={() => void act(createVault)}>
           <Plus className="size-4" aria-hidden="true" /> Создать новый Vault

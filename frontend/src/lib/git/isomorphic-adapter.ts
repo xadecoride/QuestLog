@@ -419,7 +419,6 @@ export class IsomorphicGitClient implements GitClient {
 
   async commit(message: string, options: GitCommitOptions = {}): Promise<{ oid: string }> {
     try {
-      await options.beforeCommit?.();
       const rows = await git.statusMatrix(this.args() as never) as Array<[string, number, number, number]>;
       const changed = rows.filter(([, head, workdir, stage]) => !(head === 1 && workdir === 1 && stage === 1) && !(head === 0 && workdir === 0 && stage === 0));
       const scanFiles: Array<{ path: string; content: string }> = [];
@@ -429,7 +428,13 @@ export class IsomorphicGitClient implements GitClient {
         if (content !== null) scanFiles.push({ path, content });
       }
       assertNoSecrets(scanFiles);
-      for (const [path, , workdir] of changed) {
+      // Economy confirmation runs after the secret scan so a blocked commit
+      // never publishes a ledger batch. Re-read the matrix because the hook
+      // appends ledger/character files.
+      await options.beforeCommit?.();
+      const nextRows = await git.statusMatrix(this.args() as never) as Array<[string, number, number, number]>;
+      const nextChanged = nextRows.filter(([, head, workdir, stage]) => !(head === 1 && workdir === 1 && stage === 1) && !(head === 0 && workdir === 0 && stage === 0));
+      for (const [path, , workdir] of nextChanged) {
         if (workdir === 0) await git.remove({ ...this.args(), filepath: path } as never);
         else await git.add({ ...this.args(), filepath: path } as never);
       }

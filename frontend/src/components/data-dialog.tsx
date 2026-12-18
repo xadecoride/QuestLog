@@ -28,8 +28,8 @@ function activateUpdate(worker: ServiceWorker): Promise<void> {
   });
 }
 
-export function DataDialog({ db, identity, sync, busy, changed, offline, onClose, onRestoreFocus }: {
-  db: WorkspaceDatabase; identity: LocalIdentity; busy: boolean; changed: boolean;
+export function DataDialog({ db, identity, sync, busy, changed, offline, vaultName, onClose, onRestoreFocus }: {
+  db: WorkspaceDatabase; identity: LocalIdentity; busy: boolean; changed: boolean; vaultName?: string;
   sync: SyncView;
   offline: { ready: boolean; waiting?: ServiceWorker; error: boolean; updateError: boolean }; onClose: () => void; onRestoreFocus: () => void;
 }) {
@@ -52,6 +52,7 @@ export function DataDialog({ db, identity, sync, busy, changed, offline, onClose
     finally { setWorking(false); }
   }
   return <EditorDialog title="Данные и офлайн" description="Локальное хранилище, резервная копия и версия приложения" dirty={rootDirty || !!copy && !restored} busy={blocked} onClose={onClose} onRestoreFocus={onRestoreFocus}>
+    {vaultName ? <p role="status" className="border px-2 py-1.5 text-[11px] text-muted-foreground">Активен Vault Mode: папка <span className="font-mono">{vaultName}</span>. Задачи, привычки и RPG-статус читаются и пишутся в файлы этой папки; раздел «Локальный Vault» и JSON-копия ниже относятся к прежней браузерной базе.</p> : null}
     {legacyHttpSyncEnabled ? <>
       <Suspense fallback={null}><AuthPanel localWorkspaceId={identity.workspace_id} blocked={busy || working || syncBusy || sync.running} changed={changed} onDirty={setRootDirty} onBusy={setRootBusy} /></Suspense>
       <Suspense fallback={null}><SyncPanel db={db} identity={identity} sync={sync} blocked={busy || working || rootBusy || rootDirty} changed={changed} onBusy={setSyncBusy} /></Suspense>

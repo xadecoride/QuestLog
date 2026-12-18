@@ -37,6 +37,8 @@
       "appimage",
       "nsis"
     ],
+    "publisher": "QuestLog",
+    "category": "Productivity",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -46,20 +48,6 @@
     "windows": {
       "nsis": {
         "installMode": "currentUser"
-      }
-    },
-    "linux": {
-      "deb": {
-        "depends": [
-          "libwebkit2gtk-4.1-0",
-          "libgtk-3-0"
-        ]
-      },
-      "rpm": {
-        "depends": [
-          "webkit2gtk4.1",
-          "gtk3"
-        ]
       }
     }
   },

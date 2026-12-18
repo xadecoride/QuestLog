@@ -14,7 +14,12 @@ async function installMockPicker(page: Page): Promise<void> {
       buffer = "";
       constructor(private readonly commit: (text: string) => void) {}
       async write(data: string | Uint8Array): Promise<void> {
-        this.buffer += typeof data === "string" ? data : new TextDecoder().decode(data);
+        const bytes = typeof data === "string" ? new TextEncoder().encode(data) : data;
+        let binary = "";
+        for (let offset = 0; offset < bytes.length; offset += 8192) {
+          binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192));
+        }
+        this.buffer += binary;
       }
       async close(): Promise<void> { this.commit(this.buffer); }
       async abort(): Promise<void> { this.buffer = ""; }
@@ -25,9 +30,12 @@ async function installMockPicker(page: Page): Promise<void> {
       async getFile() {
         const rec = files.get(this.path);
         if (!rec) throw notFound();
+        const bytes = new Uint8Array(rec.content.length);
+        for (let i = 0; i < rec.content.length; i += 1) bytes[i] = rec.content.charCodeAt(i) & 0xff;
         return {
-          text: async () => rec.content,
-          size: new TextEncoder().encode(rec.content).length,
+          text: async () => new TextDecoder().decode(bytes),
+          arrayBuffer: async () => bytes.buffer,
+          size: bytes.length,
           lastModified: rec.mtime,
         };
       }
@@ -74,7 +82,7 @@ async function installMockPicker(page: Page): Promise<void> {
   });
 }
 
-test("vault onboarding creates and opens a vault folder without switching the Dexie task store", async ({ page }) => {
+test("vault onboarding creates and opens a vault and switches tasks to Markdown files", async ({ page }) => {
   await page.goto("/");
   await expect(quick(page)).toBeEnabled();
   await installMockPicker(page);
@@ -82,7 +90,7 @@ test("vault onboarding creates and opens a vault folder without switching the De
   await page.getByRole("button", { name: "Vault Mode" }).click();
   const dialog = page.getByRole("dialog").last();
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByText(/Сейчас список задач интерфейса хранится/)).toBeVisible();
+  await expect(dialog.getByText(/Vault Mode переключает задачи/)).toBeVisible();
 
   await dialog.getByRole("button", { name: "Создать новый Vault" }).click();
   await expect(dialog.getByText(/Vault создан: QuestLogVault/)).toBeVisible({ timeout: 15_000 });
@@ -110,14 +118,51 @@ test("vault onboarding creates and opens a vault folder without switching the De
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
-  // Vault Mode currently only prepares the folder; the main task list still
-  // works against IndexedDB until the UI switch lands.
+  // The UI is now backed by the selected Markdown vault: a quick-added task
+  // lands in tasks/*.md and its completion stages an optimistic estimate.
   await quick(page).fill("Задача после Vault");
   await quick(page).press("Enter");
   await expect(page.getByRole("button", { name: "Задача после Vault", exact: true })).toBeVisible();
-  const remaining = await page.evaluate(() => {
+  await page.keyboard.press("Space");
+  await expect(page.getByText(/Задача завершена сразу/)).toBeVisible();
+
+  const vaultState = await page.evaluate(() => {
     const map = (window as unknown as { __mockVaultFiles: Map<string, { content: string }> }).__mockVaultFiles;
-    return [...map.keys()].filter((path) => path.startsWith("tasks/"));
+    const decode = (content: string) => new TextDecoder().decode(Uint8Array.from(content, (char) => char.charCodeAt(0) & 0xff));
+    const taskFiles = [...map.entries()].filter(([path]) => path.startsWith("tasks/"));
+    return {
+      tasks: taskFiles.map(([, value]) => decode(value.content)),
+      estimates: decode(map.get(".questlog/staging/estimates.jsonl")?.content ?? ""),
+      commands: decode(map.get(".questlog/staging/pending-commands.jsonl")?.content ?? ""),
+    };
   });
-  expect(remaining).toEqual([]);
+  expect(vaultState.tasks).toHaveLength(1);
+  expect(vaultState.tasks[0]).toContain("Задача после Vault");
+  expect(vaultState.tasks[0]).toContain("status: completed");
+  expect(vaultState.estimates).toContain("calculation_snapshot");
+  expect(vaultState.commands).toContain("task.complete");
+
+  // A local Git commit validates the staged economy batch, writes the
+  // append-only ledger and clears staging; the UI stays available throughout.
+  await page.getByRole("button", { name: "Инициализировать репозиторий" }).click();
+  await expect(page.getByRole("button", { name: "Commit", exact: true })).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("button", { name: "Commit", exact: true }).click();
+  await expect(page.getByText(/Коммит [0-9a-f]{7} создан/)).toBeVisible({ timeout: 20_000 });
+  const committed = await page.evaluate(() => {
+    const map = (window as unknown as { __mockVaultFiles: Map<string, { content: string }> }).__mockVaultFiles;
+    const decode = (content: string) => new TextDecoder().decode(Uint8Array.from(content, (char) => char.charCodeAt(0) & 0xff));
+    return {
+      ledger: decode(map.get(".questlog/ledger/ledger.jsonl")?.content ?? ""),
+      completions: decode(map.get(".questlog/ledger/completions.jsonl")?.content ?? ""),
+      character: decode(map.get(".questlog/character.md")?.content ?? ""),
+      staging: decode(map.get(".questlog/staging/pending-commands.jsonl")?.content ?? ""),
+      manifest: decode(map.get(".questlog/vault.json")?.content ?? "{}"),
+    };
+  });
+  expect(committed.ledger).toContain("\"event_type\":\"completion\"");
+  expect(committed.completions).toContain("\"subject_type\":\"task\"");
+  expect(committed.character).toContain("xp_total: 32");
+  expect(committed.character).toContain("gold_balance: 11");
+  expect(committed.staging.trim()).toBe("");
+  expect(JSON.parse(committed.manifest).confirmed_head_oid).toMatch(/^[0-9a-f]{4,64}$/);
 });

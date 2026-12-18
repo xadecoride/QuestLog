@@ -132,7 +132,6 @@ export class TauriGit2Client implements GitClient {
   }
 
   async commit(message: string, options: GitCommitOptions = {}): Promise<{ oid: string }> {
-    await options.beforeCommit?.();
     const state = await this.status();
     const changed = [...new Set([...state.staged, ...state.unstaged, ...state.untracked])].sort();
     const scanFiles: Array<{ path: string; content: string }> = [];
@@ -147,6 +146,7 @@ export class TauriGit2Client implements GitClient {
       }
     }
     assertNoSecrets(scanFiles);
+    await options.beforeCommit?.();
     const author = options.author ?? this.options.author ?? { name: "QuestLog", email: "questlog@localhost" };
     const oid = await this.call<string>("git_commit", {
       message, authorName: author.name, authorEmail: author.email,

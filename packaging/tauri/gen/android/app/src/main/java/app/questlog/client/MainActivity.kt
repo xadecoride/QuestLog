@@ -7,24 +7,29 @@ import app.tauri.TauriActivity
 /**
  * QuestLog mobile activity (atom 6.3.02 scaffold).
  *
- * - Hardware Back: forwarded to the web layer as a cancelable
- *   `questlog:back` CustomEvent; the frontend closes an open dialog/panel
- *   and calls `preventDefault()` when it consumes the press, otherwise the
- *   default back behavior (exit) applies.
+ * - Hardware Back: forwarded to the web layer as `questlog:back`; default
+ *   back behavior remains the fallback (TauriActivity sets
+ *   `handleBackNavigation = false`).
  * - Lifecycle: onPause dispatches `questlog:pause` so the frontend flushes
  *   dirty SAF mirror buffers (`vaultLifecycle.flushAll`) before the process
  *   can be reclaimed.
  *
- * NOTE: generated Tauri Android projects normally own this file (produced
- * by `tauri android init`); this scaffold mirrors that shape and is wired
- * up by the CI matrix in 6.3.03, which can regenerate it with the CLI.
- * The SAF tree picker and the Kotlin SafBridgePlugin live in
- * `app.questlog.SafBridgePlugin` (5.1.03).
+ * The WebView is captured through WryActivity's public `onWebViewCreate`
+ * callback; WryActivity's internal `mWebView` is private and must not be
+ * accessed directly (the v0.2.x scaffold used a non-existent `webView`
+ * property and could not compile in CI).
  */
 class MainActivity : TauriActivity() {
 
+    private var contentView: WebView? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+    }
+
+    override fun onWebViewCreate(webView: WebView) {
+        super.onWebViewCreate(webView)
+        contentView = webView
     }
 
     override fun onPause() {
@@ -37,19 +42,11 @@ class MainActivity : TauriActivity() {
         dispatchToWebView(
             "window.dispatchEvent(new CustomEvent('questlog:back', {cancelable: true, detail: {handled: false}}))"
         )
-        // The web layer sets `detail.handled` via preventDefault semantics on
-        // the cancelable event; TauriActivity back handling for web history
-        // remains the fallback when nothing consumes the press.
         @Suppress("DEPRECATION")
         super.onBackPressed()
     }
 
     private fun dispatchToWebView(script: String) {
-        val view: WebView? = try {
-            this.webView
-        } catch (_: Exception) {
-            null
-        }
-        view?.evaluateJavascript(script, null)
+        contentView?.evaluateJavascript(script, null)
     }
 }

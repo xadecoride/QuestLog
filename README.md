@@ -2,7 +2,7 @@
 
 > **Vault Mode (default, no background network):** no server or background network is required. The Go sync server + root-key auth remain available as the optional legacy profile — build the frontend with `VITE_ENABLE_LEGACY_HTTP_SYNC=true` to enable it (see `backend/README.md`).
 >
-> **Current Vault boundary (audit 2026-12-18):** the Markdown Vault layer (`frontend/src/lib/vault/*`), Dexie/backup → Vault one-time exporter, Git panel/isomorphic-git bridge, file RPG engine and AI context/Accept adapters are implemented and unit-tested. **The main task UI still reads and writes IndexedDB (`questlog::<workspace_id>`); creating/opening a Vault does not switch task CRUD to `.md` files yet.** Until the UI switch lands, a Vault is a one-time snapshot plus Git panel target, not a live task store. See `AUDIT_REPORT.md` and `CLAUDE.md` §11/§12. Migration of existing browser data: "Данные и офлайн" → "Перенести в Vault…" or see `MIGRATION.md`.
+> **Current Vault boundary (updated 2026-12-18):** the Markdown Vault layer (`frontend/src/lib/vault/*`), Dexie/backup → Vault one-time exporter, Git panel/isomorphic-git bridge, file RPG engine and AI context/Accept adapters are implemented and unit-tested. **Opening, creating or restoring a Vault now switches the task/habit/shop/AI-Accept UI to the Markdown vault (`VaultWorkspaceSession` / `VaultUiCommands`: `tasks/*.md`, `.questlog/staging`, `.questlog/ledger/*.jsonl`); a local Git commit validates and confirms staged economy.** The legacy IndexedDB workspace remains as the fallback when no valid Vault handle is active (so the browser JSON backup/sync panels still refer to that legacy base). Limitations: real browser/Tauri restart with a persisted handle is not covered by automated tests, and Git commits are required to confirm pending rewards. See `AUDIT_REPORT.md` and `CLAUDE.md` §11/§12. Migration of existing browser data: "Данные и офлайн" → "Перенести в Vault…" or see `MIGRATION.md`.
 
 Local-first таск-трекер с RPG-геймификацией и AI-инбоксом. Утвержденная
 архитектура, контракты, правила работы агентов и прогресс: **[CLAUDE.md](CLAUDE.md)**.
@@ -97,7 +97,11 @@ High-Density Productivity + Minimalist RPG HUD**: угольные поверх�
 Индикатор API проверяет реальное подключение к SQLite.
 
 **Задачи, проекты, разделы и теги сохраняются в IndexedDB после перезагрузки.**
-App читает reactive Dexie query; все изменения идут через транзакционные команды
+В активном Vault Mode те же сущности читаются и пишутся в Markdown-файлы выбранной папки
+через `VaultWorkspaceSession`/`VaultUiCommands`, а награды подтверждаются Git-коммитом;
+если Vault не открыт или сохранённый handle недоступен, приложение работает с локальной
+IndexedDB (legacy fallback) без удаления данных.
+App читает reactive query; все изменения идут через транзакционные команды
 с durable outbox. Workspace Dexie v7 сохраняет выпущенные v1–v6 и добавляет
 серверную историю, ledger, персонажа, уникальные локальные оценки наград,
 характеристики, расписания/привычки, rewards/purchases и device-local настройки UI.

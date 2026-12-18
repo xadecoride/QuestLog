@@ -16,15 +16,12 @@ async function installMockPicker(page: Page): Promise<void> {
       buffer = "";
       constructor(private readonly commit: (text: string) => void) {}
       async write(data: string | Uint8Array): Promise<void> {
-        if (typeof data === "string") {
-          this.buffer += data;
-        } else {
-          let binary = "";
-          for (let offset = 0; offset < data.length; offset += 8192) {
-            binary += String.fromCharCode(...data.subarray(offset, offset + 8192));
-          }
-          this.buffer += binary;
+        const bytes = typeof data === "string" ? new TextEncoder().encode(data) : data;
+        let binary = "";
+        for (let offset = 0; offset < bytes.length; offset += 8192) {
+          binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192));
         }
+        this.buffer += binary;
       }
       async close(): Promise<void> { this.commit(this.buffer); }
       async abort(): Promise<void> { this.buffer = ""; }

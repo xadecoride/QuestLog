@@ -2,7 +2,7 @@
 name = "questlog-vault-fs"
 version = "0.2.3"
 edition = "2021"
-description = "QuestLog Vault filesystem bridge (atom 5.1.02): canonicalize containment, atomic writes via .questlog/tmp + sync_all + rename."
+description = "QuestLog - local-first task manager with RPG gamification and AI inbox"
 license = "MIT"
 
 [lib]
