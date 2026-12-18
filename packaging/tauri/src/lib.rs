@@ -9,6 +9,7 @@
 pub mod git_bridge;
 pub mod keyring_store;
 pub mod mobile;
+pub mod saf_bridge;
 pub mod vault_fs;
 
 /// Tauri 2 application entry (atom 6.3.01). Compiled only with the `tauri`
@@ -23,8 +24,10 @@ pub mod app {
     #[cfg(feature = "git2")]
     #[cfg_attr(mobile, tauri::mobile_entry_point)]
     pub fn run() {
-        tauri::Builder::default()
-            .plugin(tauri_plugin_dialog::init())
+        let builder = crate::saf_bridge::attach(
+            tauri::Builder::default().plugin(tauri_plugin_dialog::init()),
+        );
+        builder
             .invoke_handler(tauri::generate_handler![
                 vault_fs::tauri_commands::vault_stat,
                 vault_fs::tauri_commands::vault_read_text,
@@ -52,8 +55,10 @@ pub mod app {
     #[cfg(not(feature = "git2"))]
     #[cfg_attr(mobile, tauri::mobile_entry_point)]
     pub fn run() {
-        tauri::Builder::default()
-            .plugin(tauri_plugin_dialog::init())
+        let builder = crate::saf_bridge::attach(
+            tauri::Builder::default().plugin(tauri_plugin_dialog::init()),
+        );
+        builder
             .invoke_handler(tauri::generate_handler![
                 vault_fs::tauri_commands::vault_stat,
                 vault_fs::tauri_commands::vault_read_text,

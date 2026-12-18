@@ -181,11 +181,30 @@ jobs:
       - run: command -v cargo-tauri >/dev/null 2>&1 || cargo install tauri-cli --version "^2" --locked
       - run: npm ci
       - run: npm run --workspace @questlog/frontend build
-      - name: Generate Android project (tauri template wins over scaffold)
+      - name: Generate Android project (preserve QuestLog SAF scaffold)
         working-directory: packaging/tauri
         run: |
+          set -euo pipefail
+          scaffold="$RUNNER_TEMP/questlog-android-scaffold"
+          mkdir -p "$scaffold"
+          cp gen/android/app/src/main/kotlin/app/questlog/SafBridgePlugin.kt "$scaffold/SafBridgePlugin.kt"
+          cp gen/android/app/src/main/java/app/questlog/client/MainActivity.kt "$scaffold/MainActivity.kt"
           rm -rf gen/android
           cargo tauri android init
+          # `tauri android init` regenerates the whole project; restore our
+          # Kotlin plugin and activity (back/pause events) without touching
+          # the freshly generated Gradle/manifest files.
+          mkdir -p gen/android/app/src/main/kotlin/app/questlog
+          cp "$scaffold/SafBridgePlugin.kt" gen/android/app/src/main/kotlin/app/questlog/SafBridgePlugin.kt
+          main_activity="$(find gen/android/app/src/main/java -name MainActivity.kt | head -1)"
+          if [ -n "$main_activity" ]; then
+            cp "$scaffold/MainActivity.kt" "$main_activity"
+          else
+            mkdir -p gen/android/app/src/main/java/app/questlog/client
+            cp "$scaffold/MainActivity.kt" gen/android/app/src/main/java/app/questlog/client/MainActivity.kt
+          fi
+          grep -q "class SafBridgePlugin(private val activity: Activity)" gen/android/app/src/main/kotlin/app/questlog/SafBridgePlugin.kt
+          grep -q "questlog:pause" "$(find gen/android/app/src/main/java -name MainActivity.kt | head -1)"
       - name: Build arm64 APK
         working-directory: packaging/tauri
         run: |

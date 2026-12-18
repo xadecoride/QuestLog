@@ -1,15 +1,16 @@
 package app.questlog
 
+import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
-import app.tauri.plugin.Plugin
 import app.tauri.plugin.Invoke
-import org.json.JSONArray
-import org.json.JSONObject
+import app.tauri.plugin.JSArray
+import app.tauri.plugin.JSObject
+import app.tauri.plugin.Plugin
 import java.io.FileNotFoundException
 
 /**
@@ -32,7 +33,7 @@ import java.io.FileNotFoundException
  * environment, which has no Android SDK.
  */
 @TauriPlugin
-class SafBridgePlugin : Plugin() {
+class SafBridgePlugin(private val activity: Activity) : Plugin(activity) {
 
     private fun resolver() = activity.contentResolver
 
@@ -97,7 +98,7 @@ class SafBridgePlugin : Plugin() {
         treeUri: Uri,
         parentId: String,
         prefix: String,
-        out: MutableList<JSONObject>,
+        out: MutableList<JSObject>,
     ) {
         val projection = arrayOf(
             DocumentsContract.Document.COLUMN_DOCUMENT_ID,
@@ -114,19 +115,18 @@ class SafBridgePlugin : Plugin() {
                 if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
                     collectDocuments(treeUri, documentId, relPath, out)
                 } else {
-                    out.put(
-                        JSONObject()
-                            .put("documentId", documentId)
-                            .put("relPath", relPath)
-                            .put("lastModifiedMs", cursor.getLong(3)),
-                    )
+                    out.add(JSObject().apply {
+                        put("documentId", documentId)
+                        put("relPath", relPath)
+                        put("lastModifiedMs", cursor.getLong(3))
+                    })
                 }
             }
         }
     }
 
     private fun fail(invoke: Invoke, code: String) {
-        invoke.reject(code)
+        invoke.reject(code, code)
     }
 
     @Command
@@ -135,9 +135,9 @@ class SafBridgePlugin : Plugin() {
         try {
             val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
             resolver().takePersistableUriPermission(treeUri, flags)
-            invoke.resolve(JSONObject().put("persisted", true))
+            invoke.resolve(JSObject().apply { put("persisted", true) })
         } catch (e: SecurityException) {
-            invoke.resolve(JSONObject().put("persisted", false))
+            invoke.resolve(JSObject().apply { put("persisted", false) })
         } catch (e: Exception) {
             fail(invoke, "VAULT_IO_ERROR")
         }
@@ -147,9 +147,9 @@ class SafBridgePlugin : Plugin() {
     fun listDocuments(invoke: Invoke) {
         val treeUri: Uri = invoke.parseArgs(SafArgs::class.java).treeUri.toUri()
         try {
-            val out = mutableListOf<JSONObject>()
+            val out = mutableListOf<JSObject>()
             collectDocuments(treeUri, DocumentsContract.getTreeDocumentId(treeUri), "", out)
-            invoke.resolve(JSONArray(out))
+            invoke.resolveObject(JSArray(out))
         } catch (e: SecurityException) {
             fail(invoke, "VAULT_PERMISSION_DENIED")
         } catch (e: Exception) {
@@ -164,7 +164,7 @@ class SafBridgePlugin : Plugin() {
         try {
             val text = resolver().openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
                 ?: throw FileNotFoundException(args.documentId)
-            invoke.resolve(text)
+            invoke.resolveObject(text)
         } catch (e: SecurityException) {
             fail(invoke, "VAULT_PERMISSION_DENIED")
         } catch (e: FileNotFoundException) {
@@ -197,10 +197,11 @@ class SafBridgePlugin : Plugin() {
                 out.flush()
             } ?: throw IllegalStateException("output stream unavailable")
             val documentId = DocumentsContract.getDocumentId(uri)
-            val entry = JSONObject()
-                .put("documentId", documentId)
-                .put("relPath", args.relPath)
-                .put("lastModifiedMs", System.currentTimeMillis())
+            val entry = JSObject().apply {
+                put("documentId", documentId)
+                put("relPath", args.relPath)
+                put("lastModifiedMs", System.currentTimeMillis())
+            }
             invoke.resolve(entry)
         } catch (e: SecurityException) {
             fail(invoke, "VAULT_PERMISSION_DENIED")
@@ -215,7 +216,7 @@ class SafBridgePlugin : Plugin() {
         val uri = documentUri(args.treeUri.toUri(), args.documentId)
         try {
             val deleted = DocumentsContract.deleteDocument(resolver(), uri)
-            if (deleted) invoke.resolve(null) else fail(invoke, "NOT_FOUND")
+            if (deleted) invoke.resolve() else fail(invoke, "NOT_FOUND")
         } catch (e: SecurityException) {
             fail(invoke, "VAULT_PERMISSION_DENIED")
         } catch (e: FileNotFoundException) {
