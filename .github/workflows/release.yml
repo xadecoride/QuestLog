@@ -196,6 +196,7 @@ jobs:
           cp -r gen/android/app/src/main/res/xml "$scaffold/res-xml"
           cp -r gen/android/app/src/main/res/layout "$scaffold/res-layout"
           cp gen/android/app/src/main/res/values/ic_launcher_background.xml "$scaffold/"
+          cp gen/android/app/src/main/res/values/themes.xml "$scaffold/"
           cp gen/android/app/src/main/AndroidManifest.xml "$scaffold/AndroidManifest.xml"
           rm -rf gen/android
           cargo tauri android init
@@ -204,9 +205,11 @@ jobs:
           # mipmap/widget resources, and re-apply manifest attributes.
           mkdir -p gen/android/app/src/main/kotlin/app/questlog
           cp -r "$scaffold"/mipmap-* gen/android/app/src/main/res/
-          cp -r "$scaffold/res-xml" gen/android/app/src/main/res/xml
-          cp -r "$scaffold/res-layout" gen/android/app/src/main/res/layout
+          mkdir -p gen/android/app/src/main/res/xml gen/android/app/src/main/res/layout
+          cp "$scaffold/res-xml/"* gen/android/app/src/main/res/xml/
+          cp "$scaffold/res-layout/"* gen/android/app/src/main/res/layout/
           cp "$scaffold/ic_launcher_background.xml" gen/android/app/src/main/res/values/
+          cp "$scaffold/themes.xml" gen/android/app/src/main/res/values/
           cp "$scaffold/TodayWidgetProvider.kt" gen/android/app/src/main/java/app/questlog/client/TodayWidgetProvider.kt
           gen_activity="$(grep -o 'android:name="[^"]*MainActivity"' gen/android/app/src/main/AndroidManifest.xml | head -1)"
           cp "$scaffold/AndroidManifest.xml" gen/android/app/src/main/AndroidManifest.xml

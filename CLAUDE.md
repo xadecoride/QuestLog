@@ -1874,6 +1874,11 @@ Production Caddy→Go напрямую, Host с port, trusted peer /32 и no ins
 
 ## 10. Changelog / Decisions
 
+### 2026-12-24 — Фикс Android CI-сборки v0.2.4 (ресурсы scaffold)
+
+- Логи `Build Android` после зелёного `Verify`: `AAPT: error: resource xml/widget_today not found` и `style/Theme.QuestLog not found`. Причина: `cp -r "$scaffold/res-xml" gen/.../res/xml` при существующем каталоге `res/xml` создавал вложенный `res/xml/res-xml`; `tauri android init` также перезаписывал `values/themes.xml`.
+- Исправлено в `release.yml`: копирование содержимого (`cp "$scaffold/res-xml/"* ...`) с `mkdir -p`, плюс сохранение/восстановление `values/themes.xml`. Тег `v0.2.4` пересоздан для повторной сборки всех 5 артефактов.
+
 ### 2026-12-24 — Фикс CI-флейков v0.2.4 (второй проход: замер до анимации и сенсоры)
 
 - Логи второго CI-прогона (получены через токен `git-credential`, т.к. `gh` не авторизован): `ai-settings` прошёл после 120 s, но `local-first.spec.ts:24` упал на `expect.poll(top).toBeLessThan(beforeArrow)` — `beforeArrow=271.86` был замерен посреди drop-транзиции мышиного переноса (`274`), а `ArrowUp` не дал сдвига.
@@ -2386,9 +2391,9 @@ Production Caddy→Go напрямую, Host с port, trusted peer /32 и no ins
 
 ## 11. Последняя проверка реализации
 
-### CI-фикс v0.2.4 (2026-12-24)
+### CI-фиксы v0.2.4 (2026-12-24)
 
-- Повторные проверки после фикса сенсоров DnD: typecheck/lint/build зелёные, **518 Vitest в 49 файлах**, production Chromium **59/59**, 15/15 повторений клавиатурного DnD. CI-раннер `Verify` перезапущен пересозданным тегом `v0.2.4`.
+- Повторные проверки после фикса сенсоров DnD: typecheck/lint/build зелёные, **518 Vitest в 49 файлах**, production Chromium **59/59**, 10/10 под `taskset -c 0`. На CI `Verify` и `Build Linux` прошли успешно; `Build Android` упал на ресурсах scaffold (исправлено в `release.yml`, тег пересоздан).
 
 ### Календарь, heatmap, Android-захват и аудит кода (2026-12-24)
 
