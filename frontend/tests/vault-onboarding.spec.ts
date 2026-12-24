@@ -123,6 +123,9 @@ test("vault onboarding creates and opens a vault and switches tasks to Markdown 
   await quick(page).fill("Задача после Vault");
   await quick(page).press("Enter");
   await expect(page.getByRole("button", { name: "Задача после Vault", exact: true })).toBeVisible();
+  // Focus the freshly created row explicitly: Vault writes are async, so the
+  // composer's focus handoff can land after the assertion on slower runners.
+  await page.locator("[data-task-key]").filter({ hasText: "Задача после Vault" }).focus();
   await page.keyboard.press("Space");
   await expect(page.getByText(/Задача завершена сразу/)).toBeVisible();
 
