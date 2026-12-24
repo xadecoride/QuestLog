@@ -36,8 +36,12 @@ test("quick add/Escape/IME, move alternative, drag, reload and keyboard", async 
   await expect(rows(page).last()).toContainText("Первый");
   const keyboardHandle = page.getByRole("button", { name: "Переместить: Второй", exact: true });
   await expect(keyboardHandle).toBeEnabled(); await keyboardHandle.focus(); await page.keyboard.press("Space"); await expect(keyboardHandle).toHaveAttribute("aria-pressed", "true");
+  // Let the mouse-drop CSS transform settle before measuring the baseline:
+  // a mid-transition fractional top made CI's comparison meaningless.
+  await page.waitForTimeout(250);
   const beforeArrow = await rows(page).filter({ hasText: "Второй" }).evaluate((row) => row.getBoundingClientRect().top);
-  await page.keyboard.press("ArrowUp"); await expect.poll(() => rows(page).filter({ hasText: "Второй" }).evaluate((row) => row.getBoundingClientRect().top)).toBeLessThan(beforeArrow);
+  await page.keyboard.press("ArrowUp"); await expect.poll(() => rows(page).filter({ hasText: "Второй" }).evaluate((row) => row.getBoundingClientRect().top)).toBeLessThan(beforeArrow - 10);
+  await page.waitForTimeout(250);
   await page.keyboard.press("Space");
   await expect(rows(page).first()).toContainText("Второй"); await expect(page.getByRole("dialog")).toBeHidden();
   await page.reload(); await expect(input(page)).toBeEnabled(); await page.getByRole("navigation", { name: "Главная навигация", exact: true }).getByRole("button", { name: /^Инбокс/ }).click(); await expect(rows(page).last()).toContainText("Первый");
