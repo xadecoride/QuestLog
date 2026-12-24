@@ -1874,6 +1874,10 @@ Production Caddy→Go напрямую, Host с port, trusted peer /32 и no ins
 
 ## 10. Changelog / Decisions
 
+### 2026-12-24 — Фикс Android Kotlin v0.2.4 (пакет TauriActivity)
+
+- Четвёртый CI-прогон: `Verify`, `Build Linux` и `Build Windows` прошли успешно; `Build Android` упал на `MainActivity.kt:5:18 Unresolved reference 'TauriActivity'`. В Tauri 2.13 `TauriActivity.kt` генерируется `tauri android init` в пакет приложения (`app.questlog.client`), а не в `app.tauri`. Удалён неверный импорт; тег `v0.2.4` пересоздан.
+
 ### 2026-12-24 — Фикс CI-флейка vault-onboarding (проверка фокуса)
 
 - Третий CI-прогон `Verify` упал только на `vault-onboarding.spec.ts:127`: после async-записи задачи в Vault `Space` нажался до перехода фокуса на новую строку (иногда оставаясь на кнопке «Vault Mode»). В тесте добавлен явный `.focus()` на строку созданной задачи перед `Space` — проверяется то же keyboard-завершение без гонки фокуса. 10/10 под `taskset -c 0`, полный suite **59/59**; тег `v0.2.4` пересоздан.
