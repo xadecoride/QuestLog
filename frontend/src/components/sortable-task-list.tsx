@@ -1,5 +1,5 @@
-import { useRef } from "react";
-import { DndContext, KeyboardSensor, MouseSensor, TouchSensor, closestCenter, useSensor, useSensors } from "@dnd-kit/core";
+import { useEffect, useMemo, useRef } from "react";
+import { DndContext, KeyboardSensor, MeasuringStrategy, MouseSensor, TouchSensor, closestCenter, useSensor, useSensors } from "@dnd-kit/core";
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { TaskRow, type TaskRowProps } from "./task-row";
@@ -12,11 +12,27 @@ function SortableRow({ row, enabled }: { row: TaskRowProps; enabled: boolean }) 
 }
 export function SortableTaskList({ rows, enabled, onReorder, onDragging }: { rows: TaskRowProps[]; enabled: boolean; onReorder: (task: Task, anchor: Task, side: "before" | "after") => void; onDragging: (value: boolean) => void }) {
   const snapshot = useRef<{ task: Task; anchors: Task[] } | null>(null);
-  const sensors = useSensors(useSensor(MouseSensor, { activationConstraint: { distance: 8 } }), useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 5 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }));
-  return <DndContext sensors={sensors} collisionDetection={(args) => {
-    const task = snapshot.current?.task;
-    return closestCenter({ ...args, droppableContainers: args.droppableContainers.filter((container) => { const row = rows.find((item) => item.task.id === container.id); return !!row?.draggable && !!task && samePlacement(task, row.task); }) });
-  }} accessibility={{ container: document.body, screenReaderInstructions: { draggable: "Пробел — начать перенос, стрелки — позиция, пробел — сохранить, Escape — отменить. Кнопка Переместить открывает альтернативное меню." } }} onDragStart={({ active }) => { const task = rows.find((row) => row.task.id === active.id)?.task; snapshot.current = task ? { task, anchors: rows.map((row) => row.task) } : null; onDragging(true); }} onDragCancel={() => { snapshot.current = null; onDragging(false); }} onDragEnd={({ over }) => {
+  const rowsRef = useRef(rows);
+  useEffect(() => { rowsRef.current = rows; }, [rows]);
+  // Stable sensor descriptors: onDragStart sets `dragging=true`, re-rendering
+  // the whole list. Fresh sensor instances mid-drag made keyboard coordinates
+  // resolve against stale rects; memoized options keep the active sensor alive.
+  const mouseOptions = useMemo(() => ({ activationConstraint: { distance: 8 } }), []);
+  const touchOptions = useMemo(() => ({ activationConstraint: { delay: 250, tolerance: 5 } }), []);
+  const keyboardOptions = useMemo(() => ({ coordinateGetter: sortableKeyboardCoordinates }), []);
+  const sensors = useSensors(
+    useSensor(MouseSensor, mouseOptions),
+    useSensor(TouchSensor, touchOptions),
+    useSensor(KeyboardSensor, keyboardOptions),
+  );
+  return <DndContext measuring={{ droppable: { strategy: MeasuringStrategy.Always } }} sensors={sensors} collisionDetection={(args) => {
+    const task = snapshot.current?.task ?? rowsRef.current.find((row) => row.task.id === args.active.id)?.task;
+    return closestCenter({ ...args, droppableContainers: args.droppableContainers.filter((container) => {
+      if (container.id === args.active.id) return false;
+      const row = rowsRef.current.find((item) => item.task.id === container.id);
+      return !!row?.draggable && !!task && samePlacement(task, row.task);
+    }) });
+  }} accessibility={{ container: document.body, screenReaderInstructions: { draggable: "Пробел — начать перенос, стрелки — позиция, пробел — сохранить, Escape — отменить. Кнопка Переместить открывает альтернативное меню." } }} onDragStart={({ active }) => { const task = rowsRef.current.find((row) => row.task.id === active.id)?.task; snapshot.current = task ? { task, anchors: rowsRef.current.map((row) => row.task) } : null; onDragging(true); }} onDragCancel={() => { snapshot.current = null; onDragging(false); }} onDragEnd={({ over }) => {
     const saved = snapshot.current, task = saved?.task, anchor = saved?.anchors.find((item) => item.id === over?.id);
     snapshot.current = null; onDragging(false);
     if (!task || !anchor || task.id === anchor.id || !samePlacement(task, anchor)) return;

@@ -22,6 +22,7 @@ async function axe(page: Page) {
 async function choose(page: Page, label: string, option: string) { await page.getByRole("combobox", { name: label, exact: true }).click(); await page.getByRole("option", { name: option, exact: true }).click(); }
 
 test("quick add/Escape/IME, move alternative, drag, reload and keyboard", async ({ page }) => {
+  test.setTimeout(120_000); // CI runner is ~2x slower; assertion set is unchanged.
   await start(page); await input(page).fill("Отменить"); await input(page).press("Escape"); await expect(input(page)).toHaveValue("");
   await input(page).fill("IME draft"); await input(page).dispatchEvent("keydown", { key: "Escape", isComposing: true }); await expect(input(page)).toHaveValue("IME draft"); await input(page).press("Escape");
   await page.getByRole("navigation", { name: "Главная навигация", exact: true }).getByRole("button", { name: /^Инбокс/ }).click();

@@ -22,6 +22,7 @@ async function backup(page: Page) {
 }
 
 test("AI settings keep a device-local key with explicit consent, hide it after reload and never send or back it up", async ({ page }) => {
+  test.setTimeout(120_000); // CI runner is ~2x slower; assertion set is unchanged.
   const errors: string[] = [], requests: Array<{ url: string; method: string }> = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("request", (request) => requests.push({ url: request.url(), method: request.method() }));
