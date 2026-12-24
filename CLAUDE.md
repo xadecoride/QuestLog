@@ -1874,6 +1874,11 @@ Production Caddy→Go напрямую, Host с port, trusted peer /32 и no ins
 
 ## 10. Changelog / Decisions
 
+### 2026-12-25 — Релиз v0.2.4 опубликован (все 5 артефактов)
+
+- Workflow `Release` run `51669560037`: `Verify`, `Build Linux`, `Build Windows`, `Build Android`, `Publish GitHub Release` — все `success`. Опубликованы `QuestLog_0.2.4_amd64.deb`, `QuestLog-0.2.4-1.x86_64.rpm`, `QuestLog_0.2.4_amd64.AppImage`, `QuestLog_0.2.4_x64-setup.exe`, `QuestLog_0.2.4_arm64-v8a-test-signed.apk`, `QuestLog_0.2.4_x86_64-test-signed.apk`, `SHA256SUMS.txt`: https://github.com/xadecoride/QuestLog/releases/tag/v0.2.4
+- APK подписаны эфемерным тестовым ключом (`-test-signed`, т.к. secrets `ANDROID_KEYSTORE_*` не заданы в репозитории); установка на реальные устройства и проверка SAF/виджета вручную не выполнялись.
+
 ### 2026-12-24 — Фикс Android Kotlin v0.2.4 (пакет TauriActivity)
 
 - Четвёртый CI-прогон: `Verify`, `Build Linux` и `Build Windows` прошли успешно; `Build Android` упал на `MainActivity.kt:5:18 Unresolved reference 'TauriActivity'`. В Tauri 2.13 `TauriActivity.kt` генерируется `tauri android init` в пакет приложения (`app.questlog.client`), а не в `app.tauri`. Удалён неверный импорт; тег `v0.2.4` пересоздан.
