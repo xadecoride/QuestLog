@@ -9,5 +9,16 @@
   "display": "standalone",
   "background_color": "#09090B",
   "theme_color": "#09090B",
-  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }],
+  "share_target": {
+    "action": "./",
+    "method": "GET",
+    "enctype": "application/x-www-form-urlencoded",
+    "params": { "title": "title", "text": "text", "url": "url" }
+  },
+  "shortcuts": [
+    { "name": "Сегодня", "short_name": "Сегодня", "url": "./?view=today" },
+    { "name": "Новая задача", "short_name": "Добавить", "url": "./?share=1" },
+    { "name": "Календарь", "short_name": "Календарь", "url": "./?view=calendar" }
+  ]
 }

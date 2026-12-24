@@ -93,7 +93,10 @@ truncation/невалидный JSON/структуру/ссылки ровно 
 Созданы монорепозиторий, Vite/React/TypeScript, Tailwind/shadcn/Radix setup,
 Go/Gin API, SQLite WAL и Docker Compose. Визуальная система — **Tactical
 High-Density Productivity + Minimalist RPG HUD**: угольные поверхности,
-точечный оранжевый, 220px sidebar, компактные строки и локальные Inter/JetBrains Mono.
+точечный оранжевый, 248px sidebar, 38px строки, сдержанное «дымчатое стекло» на
+инструментальных поверхностях (ADR-035), ромб из иконки приложения как подпись продукта
+и локальные Inter/JetBrains Mono. На Android — нижний glass-док (4 раздела + FAB, ≥44px)
+и те же иконки, что на десктопе. Масштаб интерфейса 80–200% (Ctrl/Cmd +/−/0).
 Индикатор API проверяет реальное подключение к SQLite.
 
 **Задачи, проекты, разделы и теги сохраняются в IndexedDB после перезагрузки.**
@@ -572,8 +575,9 @@ pending/reload, reopen/recomplete, legacy import без back-pay и exact format
 Go/TS fixtures и migration tests проверяют rpg-v1 rounding/deadlines, nonempty Dexie v3→v4
 и SQL002→003, immutable tables, atomic rollback/overflow, pending preservation и full resync.
 
-2000-row smoke: 200→400 DOM rows, 34px desktop и 19/15/22 полностью видимых строк на
-1440×900/1280×768/768×1024; mobile/narrow без horizontal overflow в проверенных состояниях.
+2000-row smoke: 200→400 DOM rows, 38px desktop и 16/13/19 полностью видимых строк на
+1440×900/1280×768/768×1024 (после масштабирования ADR-035); mobile/narrow без horizontal
+overflow в проверенных состояниях, Android-док и glass-материал покрыты `design-android.spec.ts`.
 Fixture write/reload/page expansion **2248 ms** — не command latency или reference-device p95.
 Axe: **0 violations в 27 записанных состояниях**, 46 incomplete требуют ручной проверки;
 отдельный update audit также проходит. Это не WCAG certification. CSP collector через

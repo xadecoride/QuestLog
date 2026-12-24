@@ -7,7 +7,7 @@ import { Kbd } from "@/components/ui/kbd";
 
 export type CommandAction = { id: string; label: string; icon: LucideIcon; group: "Навигация" | "Действия"; shortcut?: string; run: () => void };
 
-export function CommandPalette({ open, onOpenChange, actions, returnFocus }: { open: boolean; onOpenChange: (open: boolean) => void; actions: CommandAction[]; returnFocus: RefObject<HTMLElement | null> }) {
+export function CommandPalette({ open, onOpenChange, actions, returnFocus, query }: { open: boolean; onOpenChange: (open: boolean) => void; actions: CommandAction[]; returnFocus: RefObject<HTMLElement | null>; query?: string }) {
   const pendingAction = useRef<(() => void) | null>(null);
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
@@ -20,7 +20,7 @@ export function CommandPalette({ open, onOpenChange, actions, returnFocus }: { o
         }}>
           <Dialog.Title className="sr-only">Команды QuestLog</Dialog.Title><Dialog.Description className="sr-only">Найти действие или перейти в представление. Стрелки для выбора, Enter для запуска, Escape для закрытия.</Dialog.Description>
           <Command label="Команды QuestLog" loop>
-            <div className="flex h-12 items-center gap-3 border-b px-3"><Search className="size-4 text-muted-foreground" aria-hidden="true" /><Command.Input autoFocus placeholder="Найти команду…" aria-label="Поиск команды" className="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-muted-foreground" /><Dialog.Close asChild><Button size="icon" variant="ghost" aria-label="Закрыть команды"><X /></Button></Dialog.Close></div>
+            <div className="flex h-12 items-center gap-3 border-b px-3"><Search className="size-4 text-muted-foreground" aria-hidden="true" /><Command.Input key={query ?? ""} defaultValue={query ?? ""} autoFocus placeholder="Найти команду…" aria-label="Поиск команды" className="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-muted-foreground" /><Dialog.Close asChild><Button size="icon" variant="ghost" aria-label="Закрыть команды"><X /></Button></Dialog.Close></div>
             <Command.List className="max-h-[calc(50dvh*var(--ql-zoom-inv,1))] min-h-20 overflow-y-auto p-1.5">
               <Command.Empty className="px-3 py-6 text-xs text-muted-foreground">Нет подходящих команд.</Command.Empty>
               {(["Навигация", "Действия"] as const).map((group) => (

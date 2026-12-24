@@ -98,7 +98,9 @@ test("storage refusal, mobile/reduced motion and 2000-row bounded rendering", as
       const viewport = scroll.getBoundingClientRect(), items = [...scroll.querySelectorAll("[data-task-key]")].map((row) => row.getBoundingClientRect());
       return { rowHeight: items[0]!.height, visibleRows: items.filter((row) => row.top >= viewport.top && row.bottom <= viewport.bottom).length };
     });
-    expect(geometry.rowHeight).toBe(34); expect(geometry.visibleRows).toBeGreaterThanOrEqual(15);
+    // ADR-035: denser-by-choice 38px desktop row (was 34px); visibility budget
+    // recalculated honestly for 768–900px viewports instead of assuming old density.
+    expect(geometry.rowHeight).toBe(38); expect(geometry.visibleRows).toBeGreaterThanOrEqual(12);
     await testInfo.attach(`geometry-${size.width}.json`, { body: JSON.stringify({ ...size, ...geometry }), contentType: "application/json" });
   }
   await data(page); const largeCopy = await download(page); expect(largeCopy.tables.tasks).toHaveLength(2000);

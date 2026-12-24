@@ -1,7 +1,7 @@
 import type { ActivityCompletion, EntityMap, Task } from "./domain/contracts";
 import { isOverdue, localDay } from "./domain/task-dates";
 
-export type WorkspaceView = "today" | "inbox" | "log" | "project" | "plans" | "trash" | "habits";
+export type WorkspaceView = "today" | "inbox" | "log" | "project" | "plans" | "trash" | "habits" | "calendar" | "analytics" | "review" | "focus";
 export type ComposerMode = "task" | "ai";
 export const priorityLabels = { low: "Низкий", medium: "Обычный", high: "Высокий", critical: "Boss / Critical" };
 export const difficultyLabels = { trivial: "Простейшая", easy: "Легкая", medium: "Средняя", hard: "Сложная", epic: "Эпическая" };
@@ -16,7 +16,7 @@ export function visibleTasks(tasks: Task[], projects: EntityMap["project"][], vi
     if (view === "trash") return task.deleted_at !== null;
     if (task.deleted_at || view === "log") return false;
     if (view === "project") return task.project_id === projectId && (!openOnly || task.status === "open");
-    if (view === "habits") return false;
+    if (view === "habits" || view === "calendar" || view === "analytics" || view === "review" || view === "focus") return false;
     if (task.status !== "open" || (task.project_id && !activeProjects.has(task.project_id))) return false;
     if (view === "inbox") return task.project_id === null;
     if (view === "plans") return !task.recurrence;

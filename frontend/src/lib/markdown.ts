@@ -20,3 +20,13 @@ export function safeLink(url: string): string | null {
   if (!/^https?:\/\//i.test(url) || [...url].some((char) => char.charCodeAt(0) <= 32)) return null;
   try { return ["http:", "https:"].includes(new URL(url).protocol) ? url : null; } catch { return null; }
 }
+
+/** Local Obsidian-style [[Target]] / [[Target|Label]] reference. */
+export function wikilinkTarget(raw: string): { target: string; label: string } | null {
+  const body = raw.startsWith("[[") && raw.endsWith("]]") ? raw.slice(2, -2) : "";
+  if (!body || body.length > 300) return null;
+  const [targetRaw, ...alias] = body.split("|");
+  const target = targetRaw?.trim() ?? "";
+  if (!target || [...target].some((char) => char.charCodeAt(0) <= 32)) return null;
+  return { target, label: alias.join("|").trim() || target };
+}

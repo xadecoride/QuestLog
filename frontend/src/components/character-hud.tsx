@@ -27,17 +27,17 @@ export function CharacterHud({ economy, stats, createDefaults, onOpen }: Props) 
   const { global, byId } = useLevels({ total: totalXp }, statTotals);
   const awaiting = pendingXp > 0 || pendingGold > 0;
   return (
-    <section aria-label="Персонаж — уровень, опыт и характеристики" className="border-b px-4 pb-4 pt-3">
+    <section aria-label="Персонаж — уровень, опыт и характеристики" className="border-b bg-sidebar px-4 pb-4 pt-3">
       <div className="mb-3 flex items-center justify-between">
-        <span className="text-[11px] text-muted-foreground">Персонаж</span>
+        <span className="flex items-center gap-2 text-[11px] text-muted-foreground"><span className="size-1.5 rotate-45 bg-primary" aria-hidden="true" />Персонаж</span>
         <Tooltip content="Награда начисляется сразу при завершении: уровень, XP и золото считаются по локальной сумме — уже подтвержденной сервером и ожидающей подтверждения. Если сервер отклонит команду, ожидающая часть исчезнет; подтвержденная сумма останется. XP характеристик — отдельная шкала, не валюта.">
           <button type="button" aria-label="О начислении опыта и золота" className="flex items-center gap-1 font-mono text-[9px] text-muted-foreground max-sm:min-h-11"><span>XP / G</span><Info className="size-2.5" /></button>
         </Tooltip>
       </div>
       <button type="button" onClick={onOpen} className="block w-full text-left" aria-label="Открыть персонажа и настройки RPG">
         <div className="mb-2 flex items-end justify-between gap-2 font-mono tabular-nums">
-          <div className="flex items-baseline gap-2"><span className="text-[10px] text-muted-foreground">LVL</span><span className="text-xl leading-none tracking-tight">{global ? String(global.level).padStart(2, "0") : "—"}</span></div>
-          <span className="text-sm text-primary" aria-label={`Золото: ${totalGold}`}>{totalGold} <span className="text-[10px]">G</span></span>
+          <div className="flex items-baseline gap-2"><span className="text-[10px] text-muted-foreground">LVL</span><span className="text-2xl leading-none tracking-tight">{global ? String(global.level).padStart(2, "0") : "—"}</span></div>
+          <span className="text-base text-primary" aria-label={`Золото: ${totalGold}`}>{totalGold} <span className="text-[10px]">G</span></span>
         </div>
         <Progress.Root aria-label="Опыт персонажа" value={global?.progress ?? 0} max={global?.required ?? 100} className="h-[3px] overflow-hidden bg-zinc-800">
           <Progress.Indicator className="h-full bg-primary" style={{ width: global ? `${Math.min(100, (global.progress / global.required) * 100)}%` : "0%" }} />

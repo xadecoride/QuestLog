@@ -189,12 +189,32 @@ jobs:
           mkdir -p "$scaffold"
           cp gen/android/app/src/main/kotlin/app/questlog/SafBridgePlugin.kt "$scaffold/SafBridgePlugin.kt"
           cp gen/android/app/src/main/java/app/questlog/client/MainActivity.kt "$scaffold/MainActivity.kt"
+          cp gen/android/app/src/main/java/app/questlog/client/TodayWidgetProvider.kt "$scaffold/TodayWidgetProvider.kt"
+          # Preserve our exact desktop-diamond Android icon resources (ADR-035)
+          # and Today widget scaffold (ADR-036) across `tauri android init`.
+          cp -r gen/android/app/src/main/res/mipmap-* "$scaffold/"
+          cp -r gen/android/app/src/main/res/xml "$scaffold/res-xml"
+          cp -r gen/android/app/src/main/res/layout "$scaffold/res-layout"
+          cp gen/android/app/src/main/res/values/ic_launcher_background.xml "$scaffold/"
+          cp gen/android/app/src/main/AndroidManifest.xml "$scaffold/AndroidManifest.xml"
           rm -rf gen/android
           cargo tauri android init
           # `tauri android init` regenerates the whole project; restore our
-          # Kotlin plugin and activity (back/pause events) without touching
-          # the freshly generated Gradle/manifest files.
+          # Kotlin plugin, activity (back/pause events), widget provider,
+          # mipmap/widget resources, and re-apply manifest attributes.
           mkdir -p gen/android/app/src/main/kotlin/app/questlog
+          cp -r "$scaffold"/mipmap-* gen/android/app/src/main/res/
+          cp -r "$scaffold/res-xml" gen/android/app/src/main/res/xml
+          cp -r "$scaffold/res-layout" gen/android/app/src/main/res/layout
+          cp "$scaffold/ic_launcher_background.xml" gen/android/app/src/main/res/values/
+          cp "$scaffold/TodayWidgetProvider.kt" gen/android/app/src/main/java/app/questlog/client/TodayWidgetProvider.kt
+          gen_activity="$(grep -o 'android:name="[^"]*MainActivity"' gen/android/app/src/main/AndroidManifest.xml | head -1)"
+          cp "$scaffold/AndroidManifest.xml" gen/android/app/src/main/AndroidManifest.xml
+          if [ -n "$gen_activity" ]; then
+            sed -i "s/android:name=\"\.MainActivity\"/$gen_activity/" gen/android/app/src/main/AndroidManifest.xml
+          fi
+          grep -q 'android:icon="@mipmap/ic_launcher"' gen/android/app/src/main/AndroidManifest.xml
+          grep -q 'android.intent.action.SEND' gen/android/app/src/main/AndroidManifest.xml
           cp "$scaffold/SafBridgePlugin.kt" gen/android/app/src/main/kotlin/app/questlog/SafBridgePlugin.kt
           main_activity="$(find gen/android/app/src/main/java -name MainActivity.kt | head -1)"
           if [ -n "$main_activity" ]; then

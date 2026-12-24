@@ -17,9 +17,10 @@ type Props = {
   commands: LocalCommands; busy: boolean; run: <T>(command: () => Promise<T>) => Promise<T>; now: number;
   onClose: () => void; onRestoreFocus: () => void; onCreated: (task: Task) => void;
   storageIssue?: ReactNode;
+  onWikiLink?: (target: string) => void;
 };
 
-export function TaskEditor({ task, tasks, projects, sections, tags, stats, commands, busy, run, now, onClose, onRestoreFocus, onCreated, storageIssue }: Props) {
+export function TaskEditor({ task, tasks, projects, sections, tags, stats, commands, busy, run, now, onClose, onRestoreFocus, onCreated, storageIssue, onWikiLink }: Props) {
   const [edit, setEdit] = useState<{ expected: Task; draft: Task } | null>(null);
   // Keep pristine fields reactive; freeze the baseline only when the user edits.
   const expected = edit?.expected ?? task;
@@ -66,7 +67,7 @@ export function TaskEditor({ task, tasks, projects, sections, tags, stats, comma
         </div>
         <TextField label="Описание Markdown" value={draft.description_md} onChange={(event) => patch({ description_md: event.target.value })} maxLength={20000} rows={5} />
         <p className="text-[11px] text-muted-foreground">Чек-лист: - [ ] пункт. HTML и изображения не выполняются. Пункты не дают XP.</p>
-        {draft.description_md ? <div className="rounded-sm border p-3"><MarkdownPreview source={draft.description_md} disabled={busy} onToggle={(line) => patch({ description_md: toggleMarkdownCheck(draft.description_md, line) })} /></div> : null}
+        {draft.description_md ? <div className="rounded-sm border p-3"><MarkdownPreview source={draft.description_md} disabled={busy} onToggle={(line) => patch({ description_md: toggleMarkdownCheck(draft.description_md, line) })} onWikiLink={onWikiLink} /></div> : null}
         <div className="grid grid-cols-2 gap-3 max-[380px]:grid-cols-1">
           <InputField type="date" label="Запланировано на" value={draft.scheduled_date ?? ""} onChange={(event) => patch({ scheduled_date: event.target.value || null })} />
           <InputField label="Часовой пояс IANA" value={draft.timezone} onChange={(event) => patch({ timezone: event.target.value })} placeholder="Europe/Moscow" required />

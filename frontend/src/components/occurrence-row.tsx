@@ -18,7 +18,7 @@ export function OccurrenceRow({ title, meta, completed, disabled, reward, hideRe
   return <li ref={register} tabIndex={register ? selected ? 0 : -1 : undefined} className="quest-row outline-none" data-selected={selected} data-completed={completed} data-hide-reward={hideReward || undefined} data-occurrence={tone} aria-label={`${title}, ${meta}`} onFocus={(event) => { if (event.target === event.currentTarget) onFocus?.(); }}>
     <Checkbox checked={completed} disabled={disabled} aria-label={`${completed ? "Отметка уже сохранена" : "Отметить"}: ${title}`} onClick={(event) => event.stopPropagation()} onCheckedChange={() => onToggle()} />
     <div className="quest-title-cell flex min-w-0 items-center gap-1">
-      <div className="min-w-0 flex-1"><button type="button" className="quest-title block min-h-6 w-full truncate text-left text-[13px] max-sm:min-h-11" title={`${title}\n${meta}`} onClick={(event) => { event.stopPropagation(); onOpen(); }}>{title}</button></div>
+      <div className="min-w-0 flex-1"><button type="button" className="quest-title block min-h-6 w-full truncate text-left text-[14px] max-sm:min-h-11" title={`${title}\n${meta}`} onClick={(event) => { event.stopPropagation(); onOpen(); }}>{title}</button></div>
       {extra}
       <Button size="icon" variant="ghost" className="size-6 max-sm:size-11" aria-label={`Открыть: ${title}`} onClick={(event) => { event.stopPropagation(); onOpen(); }}><FileText className="!size-3 text-muted-foreground" /></Button>
     </div>

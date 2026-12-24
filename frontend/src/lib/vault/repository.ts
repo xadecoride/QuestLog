@@ -255,8 +255,12 @@ export class VaultRepository {
     uuidSchema.parse(options.deviceId);
     const manifest = await initializeVault(fs);
     await recoverInterruptedTransaction(fs);
-    const indexer = new VaultIndexer(fs, {
-      parse: (path, text) => vaultDocumentParser(path, text),
+    const indexer = new VaultIndexer(fs, { parse: (path, text) => vaultDocumentParser(path, text) }, {
+      // ADR-036: calendar/*.md and .questlog/{calendar,character}.md/stats use
+      // their own codecs; .questlog/trash/ tombstones remain domain entities.
+      include: (path) => path.endsWith(".md") && !path.startsWith("calendar/")
+        && path !== ".questlog/calendar.md" && path !== ".questlog/character.md"
+        && !path.startsWith(".questlog/stats/"),
     });
     await indexer.initialize();
     return new VaultRepository(

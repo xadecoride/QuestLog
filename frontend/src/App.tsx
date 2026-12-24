@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CalendarDays, ChevronRight, Database, FileText, History, Inbox, Info, KeyRound, Keyboard, Plus, Repeat, Search, Settings2, ShoppingBag, Sun, Tags, Terminal, ZoomIn, ZoomOut } from "lucide-react";
+import { CalendarDays, ChevronRight, Database, FileText, History, Inbox, Info, KeyRound, Keyboard, Menu, Plus, Repeat, Search, Settings2, ShoppingBag, Sun, Tags, Terminal, ZoomIn, ZoomOut } from "lucide-react";
 import { AppSidebar, Brand, MobileSidebar } from "@/components/app-sidebar";
 import { CommandPalette, type CommandAction } from "@/components/command-palette";
 import { QuickAddBar } from "@/components/quick-add-bar";
@@ -24,7 +24,14 @@ import { completionOnTime, habitAward, taskAward } from "@/lib/domain/task-award
 import { habitStreakView } from "@/lib/domain/habit-view";
 import { describeRecurrence, todayOccurrence, upcomingOccurrences } from "@/lib/domain/recurrence-ui";
 import { readAiSettings } from "@/lib/ai/settings";
+import type { AiSettings } from "@/lib/ai/settings";
 import { buildAiContext } from "@/lib/ai/prompt";
+import { openLocalCalendarStore, CalendarStore } from "@/lib/calendar/store";
+import { defaultCalendarSettings, type CalendarSettings } from "@/lib/calendar/ics";
+import { buildHeatmap } from "@/lib/analytics/heatmap";
+import { buildWeeklyReview } from "@/lib/analytics/weekly-review";
+import type { CalendarPlan } from "@/lib/ai/calendar-plan";
+
 import { persistInboxRun } from "@/lib/ai/drafts";
 import type { AiInboxResult } from "@/lib/ai/inbox";
 import { DomainError } from "@/lib/domain/errors";
@@ -43,7 +50,11 @@ const ShopDialog = lazy(() => import("@/components/shop-dialog").then((module) =
 const AiSettingsDialog = lazy(() => import("@/components/ai-settings-dialog").then((module) => ({ default: module.AiSettingsDialog })));
 const AiReviewDialog = lazy(() => import("@/components/ai-review-dialog").then((module) => ({ default: module.AiReviewDialog })));
 const SortableTaskList = lazy(() => import("@/components/sortable-task-list").then((module) => ({ default: module.SortableTaskList })));
-const viewLabels = { today: "Сегодня", inbox: "Инбокс", log: "Журнал", plans: "Планы", trash: "Удаленные", project: "Проект", habits: "Привычки" };
+const CalendarView = lazy(() => import("@/components/calendar-view").then((module) => ({ default: module.CalendarView })));
+const AnalyticsView = lazy(() => import("@/components/analytics-view").then((module) => ({ default: module.AnalyticsView })));
+const FocusView = lazy(() => import("@/components/focus-view").then((module) => ({ default: module.FocusView })));
+const TodayWidget = lazy(() => import("@/components/today-widget").then((module) => ({ default: module.TodayWidget })));
+const viewLabels = { today: "Сегодня", inbox: "Инбокс", log: "Журнал", plans: "Планы", trash: "Удаленные", project: "Проект", habits: "Привычки", calendar: "Календарь", analytics: "Графики", review: "Недельный обзор", focus: "Фокус" };
 
 type OccurrenceEntry = {
   id: string; ownerId: string; kind: "habit" | "task"; title: string; meta: string;
@@ -68,11 +79,22 @@ function WorkspaceApp({ db, identity }: { db: WorkspaceDatabase; identity: Local
   const dexieResult = useWorkspaceData(db, queryAttempt);
   const vaultResult = useVaultWorkspace(vault, queryAttempt);
   const result = vault ? vaultResult : dexieResult;
-  const [view, setView] = useState<WorkspaceView>("today"), [projectId, setProjectId] = useState<string | null>(null);
-  const [composerProject, setComposerProject] = useState<string | null>(null), [mode, setMode] = useState<ComposerMode>("task");
+  const [initialShare] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    const text = [params.get("title"), params.get("text"), params.get("url")].filter(Boolean).join("\n").trim();
+    return { text, calendar: params.get("view") === "calendar", clean: !!(text || params.has("share") || params.has("view")) };
+  });
+  const [view, setView] = useState<WorkspaceView>(initialShare.calendar ? "calendar" : "today"), [projectId, setProjectId] = useState<string | null>(null);
+  const [composerProject, setComposerProject] = useState<string | null>(null), [mode, setMode] = useState<ComposerMode>(initialShare.text ? "ai" : "task");
   const [selected, setSelected] = useState<string | null>(null), [editing, setEditing] = useState<string | null>(null);
   const [selectedHabit, setSelectedHabit] = useState<string | null>(null);
-  const [openOnly, setOpenOnly] = useState(true), [paletteOpen, setPaletteOpen] = useState(false);
+  const [openOnly, setOpenOnly] = useState(true), [paletteOpen, setPaletteOpen] = useState(false), [navOpen, setNavOpen] = useState(false), [paletteQuery, setPaletteQuery] = useState("");
+  const [calendarStore, setCalendarStore] = useState<CalendarStore | null>(null);
+  const [calendarSettings, setCalendarSettings] = useState<CalendarSettings>(() => defaultCalendarSettings(Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"));
+  const [aiSettings, setAiSettings] = useState<AiSettings | null>(null);
+  const [sharedText] = useState<string | undefined>(initialShare.text || undefined);
+  const [focusTaskId, setFocusTaskId] = useState<string | null>(null);
+  const widgetMode = new URLSearchParams(window.location.search).get("widget") === "today";
   const [dialog, setDialog] = useState<{ kind: "task" | "project" | "tags" | "move" | "data" | "character" | "habit" | "shop" | "ai" | "review" | "vault"; id: string | null; task?: Task; project?: EntityMap["project"]; habit?: EntityMap["habit"]; review?: AiInboxResult } | null>(null);
   const [dragging, setDragging] = useState(false);
   const [rowLimit, setRowLimit] = useState(200);
@@ -84,7 +106,37 @@ function WorkspaceApp({ db, identity }: { db: WorkspaceDatabase; identity: Local
   const rowRefs = useRef(new Map<string, HTMLLIElement>());
   const pendingFocus = useRef<{ id: string | null; removed: string } | null>(null);
   const data = result?.data;
-  const tasks = data?.tasks ?? [], projects = data?.projects ?? [], sections = data?.sections ?? [], tags = data?.tags ?? [], stats = data?.stats ?? [];
+  const tasks = useMemo(() => data?.tasks ?? [], [data]);
+  const projects = data?.projects ?? [], sections = data?.sections ?? [], tags = data?.tags ?? [], stats = data?.stats ?? [];
+
+  // Calendar (ADR-036): Vault calendar/*.md when a Vault is active, otherwise
+  // bounded device-local calendar storage. No background network or OAuth.
+  useEffect(() => {
+    let cancelled = false;
+    const open = async () => {
+      if (vault) { setCalendarStore(new CalendarStore(vault.repo.fs)); return; }
+      const local = await openLocalCalendarStore();
+      if (!cancelled) setCalendarStore(local);
+    };
+    void open();
+    return () => { cancelled = true; };
+  }, [vault]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void calendarStore?.readSettings().then((settings) => { if (!cancelled) setCalendarSettings(settings); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [calendarStore]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void readAiSettings().then((settings) => { if (!cancelled) setAiSettings(settings); }).catch(() => { if (!cancelled) setAiSettings(null); });
+    return () => { cancelled = true; };
+  }, [dialog]);
+
+  useEffect(() => {
+    if (initialShare.clean) window.history.replaceState(null, "", window.location.pathname);
+  }, [initialShare.clean]);
 
   // Vault Mode activation: restore a previously picked folder on boot, and
   // switch the whole read/write path when the onboarding dialog publishes a
@@ -270,8 +322,9 @@ function WorkspaceApp({ db, identity }: { db: WorkspaceDatabase; identity: Local
 
   const focusComposer = useCallback(() => { setMode("task"); setFocusRequest((value) => value + 1); }, []);
   const navigate = useCallback((next: WorkspaceView, project?: string) => {
+    if (next === "focus") setFocusTaskId(selected);
     setView(next); setRowLimit(200); setProjectId(project ?? null); setComposerProject(project ?? null); setSelected(null); setSelectedHabit(null); setEditing(null); setMode("task"); setFocusRequest((value) => value + 1);
-  }, []);
+  }, [selected]);
   const focusTask = useCallback((id: string) => {
     setSelected(id); const node = rowRefs.current.get(id);
     node?.focus({ preventScroll: true }); node?.scrollIntoView({ block: "nearest", behavior: "instant" });
@@ -417,7 +470,58 @@ function WorkspaceApp({ db, identity }: { db: WorkspaceDatabase; identity: Local
     ...(view === "habits" && activeHabit ? [{ id: "habit-details", label: "Открыть выбранную привычку", icon: FileText, group: "Действия" as const, shortcut: "D", run: () => openDialog("habit", activeHabit) }] : activeId ? [{ id: "details", label: "Открыть детали выбранной задачи", icon: FileText, group: "Действия" as const, shortcut: "D", run: () => openDialog("task", activeId) }] : []),
     { id: "ai", label: "Ввести текст в AI-инбокс", icon: Terminal, group: "Действия", run: () => { setMode("ai"); setFocusRequest((value) => value + 1); } },
   ];
-  const sidebar = { view, project: projectId, tasks, economy: data?.economy, stats, showRpg, projects: [...projects].sort(comparePosition), counts, onNavigate: navigate, onNewProject: () => openDialog("project" as const), onTags: () => openDialog("tags" as const), onAiSettings: () => openDialog("ai" as const), onVaultMode: () => openDialog("vault" as const), onProjectSettings: (id: string) => openDialog("project", id), onCreateDefaults: () => { void run(() => commands.createRecommendedStats()).then(() => setAnnouncement("Рекомендуемые характеристики созданы.")).catch(() => {}); }, onOpenCharacter: () => openDialog("character" as const), onShop: () => openDialog("shop" as const) };
+  const todayUtc = localDay(now, "UTC");
+  const heatmap = useMemo(() => buildHeatmap({
+    completions: data?.history ?? [],
+    habitLogs: [...(data?.habitLogs ?? []), ...(data?.authoritativeHabitLogs ?? [])],
+    habits: data?.habits ?? [],
+    today: todayUtc,
+    weekStart: calendarSettings.week_start,
+  }), [data?.history, data?.habitLogs, data?.authoritativeHabitLogs, data?.habits, todayUtc, calendarSettings.week_start]);
+  const weekly = useMemo(() => buildWeeklyReview({
+    completions: data?.history ?? [],
+    habitLogs: [...(data?.habitLogs ?? []), ...(data?.authoritativeHabitLogs ?? [])],
+    tasks,
+    today: todayUtc,
+  }), [data?.history, data?.habitLogs, data?.authoritativeHabitLogs, tasks, todayUtc]);
+
+  const createTaskFromEvent = (title: string, day: string) => {
+    setMode("task");
+    setComposerProject(null);
+    setSaveError("");
+    // Prefill through the same local command path; never auto-save or send to AI.
+    void run(() => commands.quickAdd({ task: { title: `${title} — подготовка`, project_id: null, timezone: calendarSettings.timezone, scheduled_date: day }, tag_titles: [] }))
+      .then(() => setAnnouncement(`Задача из события создана на ${day}.`))
+      .catch(() => {});
+  };
+
+  const applyCalendarPlan = async (plan: CalendarPlan) => {
+    if (!calendarStore || busy || unavailable) throw new Error("Calendar unavailable");
+    const createdIds: string[] = [];
+    try {
+      for (const item of plan.events) {
+        const event = await calendarStore.createEvent({
+          uid: "", title: item.title, start_local: item.start_local,
+          end_local: item.end_local, all_day: item.all_day,
+          timezone: calendarSettings.timezone, description: item.description, location: item.location, rrule: null,
+        });
+        createdIds.push(event.id);
+      }
+      const byId = new Map(tasks.map((task) => [task.id, task]));
+      for (const item of plan.task_dates) {
+        const task = byId.get(item.task_id);
+        if (!task || task.status !== "open" || task.deleted_at) continue;
+        await run(() => commands.updateTask(task.id, { expected: task, patch: { scheduled_date: item.scheduled_date } }));
+      }
+      setAnnouncement(`План применён: событий ${createdIds.length}, переносов задач ${plan.task_dates.length}.`);
+    } catch (error) {
+      for (const id of createdIds) await calendarStore.deleteEvent(id).catch(() => {});
+      throw error;
+    }
+  };
+
+  const storageStatus = busy ? "Сохранение…" : saveError ? "Не сохранено" : unavailable ? "Хранилище недоступно" : "Сохранено на устройстве";
+  const sidebar = { view, project: projectId, tasks, economy: data?.economy, stats, showRpg, projects: [...projects].sort(comparePosition), counts, storageStatus, onNavigate: navigate, onNewProject: () => openDialog("project" as const), onTags: () => openDialog("tags" as const), onAiSettings: () => openDialog("ai" as const), onVaultMode: () => openDialog("vault" as const), onProjectSettings: (id: string) => openDialog("project", id), onCreateDefaults: () => { void run(() => commands.createRecommendedStats()).then(() => setAnnouncement("Рекомендуемые характеристики созданы.")).catch(() => {}); }, onOpenCharacter: () => openDialog("character" as const), onShop: () => openDialog("shop" as const) };
   const editorTask = dialog?.kind === "task" && dialog.id ? byId.get(dialog.id) ?? dialog.task : undefined;
   const editorHabit = dialog?.kind === "habit" && dialog.id ? habitById.get(dialog.id) ?? dialog.habit : undefined;
   const storageIssue = unavailable ? <p role="alert" className="mb-3 border border-red-400/40 p-2 text-xs text-red-300">Хранилище недоступно. Черновик сохранен в открытом редакторе.<Button variant="outline" className="ml-2" onClick={() => setQueryAttempt((value) => value + 1)}>Повторить чтение</Button></p> : null;
@@ -427,21 +531,31 @@ function WorkspaceApp({ db, identity }: { db: WorkspaceDatabase; identity: Local
     void run(() => commands.reorderTask(task.id, { expected: task, placement: { project_id: task.project_id, section_id: task.section_id, parent_task_id: task.parent_task_id }, anchor, side })).then(moved).catch(() => {});
   }
 
-  return <TooltipProvider delayDuration={400}><div className="vault-safe-area flex h-[calc(100dvh*var(--ql-zoom-inv,1))] min-h-0 overflow-hidden">
+  const specialized = view === "calendar"
+    ? <CalendarView store={calendarStore} settings={calendarSettings} onSettingsChange={async (next) => { setCalendarSettings(next); try { await calendarStore?.writeSettings(next); } catch (error) { setSaveError(errorMessage(error)); } }} tasks={tasks} busy={busy} onError={setSaveError} onCreateTaskFromEvent={createTaskFromEvent} onApplyPlan={applyCalendarPlan} aiSettings={aiSettings} onRestoreFocus={restoreFocus} />
+    : view === "analytics" ? <AnalyticsView heatmap={heatmap} weekly={weekly} showRpg={showRpg} />
+    : view === "review" ? <AnalyticsView heatmap={heatmap} weekly={weekly} showRpg={showRpg} />
+    : view === "focus" ? <FocusView tasks={tasks} initialTaskId={focusTaskId} disabled={busy || unavailable} onComplete={(task) => { toggleTask(task.id); setFocusTaskId(null); setView("today"); }} onExit={() => setView("today")} />
+    : null;
+
+  if (widgetMode) return <Suspense fallback={null}><TodayWidget tasks={tasks} now={now} onOpen={() => { window.history.replaceState(null, "", window.location.pathname); setView("today"); }} /></Suspense>;
+
+  return <TooltipProvider delayDuration={400}><div className="vault-shell-safe flex h-[calc(100dvh*var(--ql-zoom-inv,1))] min-h-0 overflow-hidden">
     <a href="#main-content" className="sr-only fixed left-3 top-3 z-[80] rounded-sm bg-primary px-3 py-2 text-background focus:not-sr-only">Перейти к задачам</a>
     <AppSidebar {...sidebar} />
     <div className="flex min-w-0 flex-1 flex-col">
-      <header className="flex h-10 shrink-0 items-center gap-1 border-b bg-sidebar px-2 sm:gap-2 sm:px-5 max-sm:h-12"><MobileSidebar {...sidebar} /><div className="flex min-w-0 items-center gap-2 text-[11px]"><span className="hidden text-muted-foreground lg:inline">Рабочее пространство</span><ChevronRight className="hidden size-3 text-zinc-600 lg:block" aria-hidden="true" /><span className="truncate">{title}</span></div><time className="ml-auto hidden font-mono text-[10px] text-muted-foreground lg:inline">{date}</time><Button variant="ghost" className="h-7 min-w-0 gap-2 px-2 text-[10px] text-muted-foreground max-sm:h-11" aria-label="Данные и офлайн" onClick={() => openDialog("data")}><Database className="!size-3" /><span className="max-w-48 truncate max-sm:hidden" role="status">{sync.label}</span></Button><span className="ml-auto flex items-center gap-1 lg:ml-1" aria-label="Масштаб интерфейса"><Button variant="ghost" className="h-7 w-7 px-0 text-muted-foreground max-sm:h-11 max-sm:w-11" aria-label="Уменьшить интерфейс" onClick={() => zoomOut()}><ZoomOut className="!size-4" /></Button><button type="button" className="min-h-7 min-w-10 rounded-sm px-1 font-mono text-[10px] text-muted-foreground hover:bg-muted max-sm:min-h-11" aria-label="Сбросить масштаб интерфейса" title="Сбросить масштаб (Ctrl+0)" onClick={() => resetUiZoom()}>{Math.round(uiZoom * 100)}%</button><Button variant="ghost" className="h-7 w-7 px-0 text-muted-foreground max-sm:h-11 max-sm:w-11" aria-label="Увеличить интерфейс" onClick={() => zoomIn()}><ZoomIn className="!size-4" /></Button></span><Button variant="ghost" className="h-7 gap-2 border px-2 text-muted-foreground sm:ml-1 max-sm:h-11" onClick={showPalette} aria-label="Открыть команды"><Search className="!size-3" /><span className="hidden sm:inline">Команды</span><Kbd className="border-transparent bg-transparent max-sm:hidden">{ /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl"} K</Kbd></Button></header>
+      <header className="ql-glass flex h-11 shrink-0 items-center gap-1 border-b bg-sidebar px-2 sm:gap-2 sm:px-5"><MobileSidebar {...sidebar} open={navOpen} onOpenChange={setNavOpen} trigger={false} /><Button size="icon" variant="ghost" aria-label="Открыть навигацию" className="md:hidden" onClick={() => setNavOpen(true)}><Menu /></Button><div className="flex min-w-0 items-center gap-2 text-[11px]"><span className="hidden text-muted-foreground lg:inline">Рабочее пространство</span><ChevronRight className="hidden size-3 text-zinc-600 lg:block" aria-hidden="true" /><span className="truncate">{title}</span></div><time className="ml-auto hidden font-mono text-[10px] text-muted-foreground lg:inline">{date}</time><Button variant="ghost" className="h-7 min-w-0 gap-2 px-2 text-[10px] text-muted-foreground max-sm:h-11" aria-label="Данные и офлайн" onClick={() => openDialog("data")}><Database className="!size-3" /><span className="max-w-48 truncate max-sm:hidden" role="status">{sync.label}</span></Button><span className="ml-auto flex items-center gap-1 lg:ml-1" aria-label="Масштаб интерфейса"><Button variant="ghost" className="h-7 w-7 px-0 text-muted-foreground max-sm:h-11 max-sm:w-11" aria-label="Уменьшить интерфейс" onClick={() => zoomOut()}><ZoomOut className="!size-4" /></Button><button type="button" className="min-h-7 min-w-10 rounded-sm px-1 font-mono text-[10px] text-muted-foreground hover:bg-muted max-sm:min-h-11" aria-label="Сбросить масштаб интерфейса" title="Сбросить масштаб (Ctrl+0)" onClick={() => resetUiZoom()}>{Math.round(uiZoom * 100)}%</button><Button variant="ghost" className="h-7 w-7 px-0 text-muted-foreground max-sm:h-11 max-sm:w-11" aria-label="Увеличить интерфейс" onClick={() => zoomIn()}><ZoomIn className="!size-4" /></Button></span><Button variant="ghost" className="h-7 gap-2 border px-2 text-muted-foreground sm:ml-1 max-sm:h-11" onClick={showPalette} aria-label="Открыть команды"><Search className="!size-3" /><span className="hidden sm:inline">Команды</span><Kbd className="border-transparent bg-transparent max-sm:hidden">{ /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl"} K</Kbd></Button></header>
       <main id="main-content" className="flex min-h-0 min-w-0 flex-1 flex-col" tabIndex={-1}>
-        <div className="flex h-12 shrink-0 items-center gap-3 px-4 sm:px-6"><h1 className="truncate text-[22px] font-medium tracking-[-0.045em]">{title}</h1>{currentProject?.archived_at && view === "project" ? <span className="text-xs text-muted-foreground">Архив</span> : null}<span className="shrink-0 font-mono text-[10px] text-muted-foreground">{view === "log" ? `${history.length} завершений` : view === "habits" ? `${listedHabits.length} привычек` : `${filtered.filter((task) => task.status === "open").length} открытых`}</span>{view === "project" && currentProject ? <Button variant="ghost" size="icon" className="ml-auto" aria-label="Настройки проекта" onClick={() => openDialog("project", currentProject.id)}><Settings2 /></Button> : null}</div>
+        <div className="flex h-12 shrink-0 items-center gap-3 px-4 sm:px-6"><h1 className="truncate text-[24px] font-medium tracking-[-0.045em]">{title}</h1>{currentProject?.archived_at && view === "project" ? <span className="text-xs text-muted-foreground">Архив</span> : null}<span className="shrink-0 font-mono text-[10px] text-muted-foreground">{view === "log" ? `${history.length} завершений` : view === "habits" ? `${listedHabits.length} привычек` : `${filtered.filter((task) => task.status === "open").length} открытых`}</span>{view === "project" && currentProject ? <Button variant="ghost" size="icon" className="ml-auto" aria-label="Настройки проекта" onClick={() => openDialog("project", currentProject.id)}><Settings2 /></Button> : null}</div>
+        {specialized ? <Suspense fallback={<p role="status" className="px-4 py-2 text-xs">Открытие раздела…</p>}>{specialized}</Suspense> : <>
         {view === "habits" ? <div className="flex shrink-0 flex-wrap items-center gap-3 px-3 sm:px-6"><Button variant="outline" disabled={busy || unavailable} onClick={() => openDialog("habit")} className="max-sm:h-11"><Plus className="!size-3.5" />Новая привычка</Button><p className="text-[11px] text-muted-foreground">Одна отметка на occurrence. Расписание меняется новой будущей версией.</p></div>
-          : <div className="shrink-0 px-3 sm:px-6"><QuickAddBar mode={mode} onModeChange={setMode} inputRef={inputRef} aiRef={aiRef} project={activeComposerProject} projects={projects} disabled={busy || unavailable || readOnlyView} onProjectChange={setComposerProject} onAdd={addTask} onParse={parseAi} /></div>}
+          : <div className="shrink-0 px-3 sm:px-6"><QuickAddBar mode={mode} onModeChange={setMode} inputRef={inputRef} aiRef={aiRef} project={activeComposerProject} projects={projects} disabled={busy || unavailable || readOnlyView} onProjectChange={setComposerProject} onAdd={addTask} onParse={parseAi} sharedText={sharedText} /></div>}
         {changedWorkspace ? <p role="alert" className="border-b px-4 py-2 text-xs text-red-300">Активное пространство изменилось или registry недоступен. Черновики не удалены; запись заблокирована.<Button variant="outline" className="ml-2" onClick={() => openDialog("data")}>Открыть данные и перезагрузку</Button></p> : null}
         {offline.waiting ? <p role="status" className="border-b px-4 py-1 text-xs text-muted-foreground">Доступна новая версия. Черновики не будут закрыты автоматически.<Button variant="ghost" className="ml-2" onClick={() => openDialog("data")}>Открыть обновление</Button></p> : null}
         {result?.error ? <div role="alert" className="mx-4 mt-3 border border-red-400/40 p-2 text-xs text-red-300">{errorMessage(result.error)}<Button variant="outline" className="ml-2" onClick={() => setQueryAttempt((value) => value + 1)}>Повторить чтение</Button></div> : !result ? <p role="status" className="px-4 py-2 text-xs">Чтение локальных данных…</p> : null}
         {saveError && !dialog ? <p role="alert" className="px-4 py-2 text-xs text-red-300">{saveError}</p> : null}
         <div className="mt-3 flex h-8 shrink-0 items-center justify-between border-y px-4 sm:px-6 max-sm:h-11"><span className="flex items-center gap-2 text-[11px]">{view === "log" ? "Первые завершения" : view === "habits" ? "Привычки" : "Квесты"}<span className="font-mono text-[10px] text-muted-foreground">{view === "habits" ? listedHabits.length : rows.length}</span></span>{view === "project" || view === "habits" ? <button type="button" aria-pressed={openOnly} onClick={() => setOpenOnly((value) => !value)} className="rounded-sm px-2 py-1 text-[10px] text-muted-foreground hover:bg-muted max-sm:h-11">{view === "habits" ? openOnly ? "Активные" : "Все привычки" : openOnly ? "Только открытые" : "Все задачи"}</button> : showRpg ? <span className="text-[10px] text-muted-foreground">начислено сразу · ✓ сервер</span> : null}</div>
-        {showRpg ? <div className="quest-column-header hidden h-6 shrink-0 items-center gap-3 border-b px-4 text-[10px] text-muted-foreground sm:grid" aria-hidden="true"><span /><span>Название</span><span>{view === "log" ? "Дата / состояние" : "Теги / план"}</span><span className="text-right">Награда</span></div> : null}
+        {showRpg ? <div className="quest-column-header hidden h-7 shrink-0 items-center gap-3 border-b px-4 text-[11px] text-muted-foreground sm:grid" aria-hidden="true"><span /><span>Название</span><span>{view === "log" ? "Дата / состояние" : "Теги / план"}</span><span className="text-right">Награда</span></div> : null}
         <div className="min-h-0 flex-1 overflow-y-auto" data-task-scroll>
           {groups.filter((group) => group.id !== "none" || group.rows.length > 0).filter((group) => !group.rows.length || group.rows.some((row) => loadedIds.has(row.task.id))).map((group) => <section key={group.id} aria-label={group.label || "Задачи"}>{group.label ? <h2 className="border-b bg-sidebar px-4 py-2 font-mono text-[11px] text-muted-foreground">{group.label}</h2> : null}{group.occurrences.length ? <ul aria-label={group.label ? `${group.label}: повторения` : "Повторения и привычки"}>{group.occurrences.map((entry) => <OccurrenceRow key={entry.id} title={entry.title} meta={entry.meta} completed={entry.completed} disabled={busy || unavailable || entry.readOnly} reward={entry.reward} hideReward={!showRpg} feedbackEnabled={feedbackEnabled} tone={entry.kind} onToggle={() => toggleOccurrence(entry)} onOpen={() => openOccurrence(entry)} />)}</ul> : null}<ul aria-label={group.label || "Список квестов"}><Suspense fallback={<li role="status" className="px-4 py-2 text-xs">Открытие списка…</li>}><SortableTaskList enabled={(view === "inbox" || view === "project") && !busy && !unavailable && !readOnlyView && !editing} onDragging={setDragging} onReorder={reorder} rows={group.rows.filter((row) => loadedIds.has(row.task.id)).map((row): TaskRowProps => {
             const task = row.task, project = task.project_id ? projectById.get(task.project_id) : undefined;
@@ -465,12 +579,21 @@ function WorkspaceApp({ db, identity }: { db: WorkspaceDatabase; identity: Local
           {rows.length < allRows.length ? <Button variant="ghost" className="h-11 w-full justify-start border-b px-4" onClick={() => setRowLimit((value) => value + 200)}>Показать еще 200 ({rows.length} из {allRows.length})</Button> : null}
           <button type="button" onClick={() => view === "habits" ? openDialog("habit") : focusComposer()} disabled={unavailable || readOnlyView} className="flex h-9 w-full items-center gap-3 border-b px-4 text-[11px] text-muted-foreground hover:bg-muted max-sm:h-11"><Plus className="size-3.5" aria-hidden="true" /><span>{view === "habits" ? "Новая привычка" : "Новая задача"}</span><Kbd className="ml-auto">N</Kbd></button>
         </div>
-        <footer className="flex h-7 shrink-0 items-center justify-between gap-2 border-t bg-sidebar px-3 text-[10px] text-muted-foreground sm:px-4 max-sm:h-11"><div className="hidden items-center gap-1.5 md:flex"><Keyboard className="mr-1 size-3" aria-hidden="true" /><Kbd>J</Kbd><Kbd>K</Kbd><span className="mr-2">выбрать</span><Kbd>Space</Kbd><span className="mr-2">выполнить</span><Kbd>Enter</Kbd><span>название</span><Kbd>D</Kbd><span>детали</span></div><span className="sr-only" role="status">{announcement}</span><div className="ml-auto flex items-center gap-1.5"><span role="status">{busy ? "Сохранение…" : saveError ? "Не сохранено" : unavailable ? "Хранилище недоступно" : "Сохранено на устройстве"}</span><Tooltip content="Локальное сохранение ещё не подтверждение: в Vault-режиме награда подтверждается после локального Git-коммита, в legacy-режиме — после синхронизации с сервером. Скачайте JSON-копию и отдельную копию ключа, если используете legacy-доступ. AI-черновик сохраняется на этом устройстве."><button type="button" aria-label="О локальном сохранении" className="max-sm:flex max-sm:size-11 max-sm:items-center max-sm:justify-center"><Info className="size-3" /></button></Tooltip></div></footer>
+        <footer className="ql-glass ql-dock flex shrink-0 items-center justify-between gap-2 border-t bg-sidebar px-2 text-[11px] text-muted-foreground sm:h-[34px] sm:px-4 max-sm:min-h-[64px]"><div className="hidden items-center gap-1.5 md:flex"><Keyboard className="mr-1 size-3" aria-hidden="true" /><Kbd>J</Kbd><Kbd>K</Kbd><span className="mr-2">выбрать</span><Kbd>Space</Kbd><span className="mr-2">выполнить</span><Kbd>Enter</Kbd><span>название</span><Kbd>D</Kbd><span>детали</span></div><span className="sr-only" role="status">{announcement}</span><div className="ml-auto hidden items-center gap-1.5 sm:flex"><span role="status">{storageStatus}</span><Tooltip content="Локальное сохранение ещё не подтверждение: в Vault-режиме награда подтверждается после локального Git-коммита, в legacy-режиме — после синхронизации с сервером. Скачайте JSON-копию и отдельную копию ключа, если используете legacy-доступ. AI-черновик сохраняется на этом устройстве."><button type="button" aria-label="О локальном сохранении"><Info className="size-3" /></button></Tooltip></div>
+          <nav aria-label="Быстрая навигация" className="flex w-full items-center gap-1 px-1 sm:hidden">
+            {([{ view: "today" as const, label: "Сегодня", icon: Sun }, { view: "inbox" as const, label: "Инбокс", icon: Inbox }, { view: "habits" as const, label: "Привычки", icon: Repeat }]).map(({ view: target, label, icon: Icon }) => (
+              <button key={target} type="button" aria-current={view === target ? "page" : undefined} data-active={view === target} onClick={() => navigate(target)} className="ql-dock-button relative flex min-h-12 min-w-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-sm text-[10px] text-muted-foreground"><Icon className="size-4" strokeWidth={1.7} aria-hidden="true" /><span className="truncate">{label}</span></button>
+            ))}
+            <button type="button" aria-label="Все разделы" onClick={() => setNavOpen(true)} className="flex min-h-12 min-w-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-sm text-[10px] text-muted-foreground"><Menu className="size-4" strokeWidth={1.7} aria-hidden="true" /><span>Ещё</span></button>
+            <button type="button" aria-label={view === "habits" ? "Новая привычка" : "Новая задача"} disabled={unavailable || readOnlyView} onClick={() => view === "habits" ? openDialog("habit") : focusComposer()} className="flex min-h-12 min-w-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-sm bg-primary text-background disabled:opacity-40"><Plus className="size-5" strokeWidth={2} aria-hidden="true" /><span className="text-[10px] font-medium">{view === "habits" ? "Привычка" : "Добавить"}</span></button>
+          </nav>
+        </footer>
+        </>}
       </main>
     </div>
-    <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} actions={actions} returnFocus={returnFocus} />
+    <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} actions={actions} returnFocus={returnFocus} query={paletteQuery} />
     <Suspense fallback={<span role="status" className="fixed bottom-12 right-4 border bg-popover p-2 text-xs">Открытие редактора…</span>}>
-      {editorTask && dialog?.kind === "task" ? <TaskEditor key={editorTask.id} {...commonDialog} now={now} task={editorTask} tasks={tasks} projects={projects} sections={sections} tags={tags} stats={stats} onCreated={(task) => { setSelected(task.id); setAnnouncement("Подзадача сохранена."); }} /> : null}
+      {editorTask && dialog?.kind === "task" ? <TaskEditor key={editorTask.id} {...commonDialog} now={now} task={editorTask} onWikiLink={(target) => { setPaletteQuery(target); setDialog(null); setPaletteOpen(true); }} tasks={tasks} projects={projects} sections={sections} tags={tags} stats={stats} onCreated={(task) => { setSelected(task.id); setAnnouncement("Подзадача сохранена."); }} /> : null}
       {dialog?.kind === "habit" ? <HabitEditor key={dialog.id ?? "new"} {...commonDialog} now={now} habit={editorHabit ?? null} projects={projects} tags={tags} stats={stats} onCreated={(habit) => { setSelectedHabit(habit.id); setAnnouncement("Привычка сохранена на устройстве."); }} /> : null}
       {dialog?.kind === "project" ? <ProjectEditor key={dialog.id ?? "new"} {...commonDialog} project={(dialog.id ? projectById.get(dialog.id) : undefined) ?? dialog.project ?? null} sections={sections} stats={stats} onCreated={(item) => navigate("project", item.id)} /> : null}
       {dialog?.kind === "tags" ? <TagEditor {...commonDialog} tags={tags} stats={stats} /> : null}
