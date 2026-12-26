@@ -163,7 +163,7 @@ test("a large provider catalog keeps the saved model selectable and reports how 
   await close(page);
 });
 
-test("production CSP allows only the declared provider origins for browser transport", async () => {
+test("production CSP permits custom HTTPS but not arbitrary plaintext", async () => {
   const caddyfile = await readFile(resolve(process.cwd(), "../deployment/Caddyfile"), "utf8");
   const csp = caddyfile.match(/Content-Security-Policy "([^"]+)"/)![1]!;
   const connect = csp.match(/connect-src ([^;]+)/)![1]!.split(" ");
@@ -171,5 +171,6 @@ test("production CSP allows only the declared provider origins for browser trans
     expect(connect).toContain(origin);
   }
   expect(connect).not.toContain("*");
-  expect(connect).not.toContain("https:");
+  expect(connect).toContain("https:");
+  expect(connect).not.toContain("http:");
 });

@@ -48,7 +48,7 @@ jobs:
       - run: go -C backend vet ./...
       - run: go -C backend test -race ./...
       - run: cargo test --manifest-path packaging/tauri/Cargo.toml
-      - run: cargo test --manifest-path packaging/tauri/Cargo.toml --features git2
+      - run: cargo test --manifest-path packaging/tauri/Cargo.toml --features git2,ai-http
 
   build-linux:
     name: Build Linux (.deb/.rpm/.AppImage)

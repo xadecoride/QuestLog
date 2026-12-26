@@ -2,6 +2,36 @@ import { DomainError } from "../domain/errors";
 
 export type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
 
+type NativeInvoke = (command: string, args: Record<string, unknown>) => Promise<{ status: number; body: string }>;
+
+/** Custom uses device HTTP in Tauri. Never retry a native failure via the WebView. */
+export function providerFetch(provider: string, override?: FetchLike): FetchLike {
+  if (override) return override;
+  const bridge = (globalThis as typeof globalThis & { __TAURI_INTERNALS__?: { invoke?: NativeInvoke } }).__TAURI_INTERNALS__;
+  if (provider !== "custom" || !bridge?.invoke) return fetch;
+  const invoke = bridge.invoke.bind(bridge);
+  return async (url, init) => {
+    const id = crypto.randomUUID();
+    const signal = init.signal;
+    signal?.throwIfAborted();
+    const cancel = () => { void invoke("ai_cancel", { id }).catch(() => {}); };
+    signal?.addEventListener("abort", cancel, { once: true });
+    try {
+      const key = new Headers(init.headers).get("authorization")?.replace(/^Bearer /i, "");
+      const { status, body } = await invoke("ai_request", { id, url, key, body: init.body ?? null });
+      signal?.throwIfAborted();
+      return new Response(body || null, { status });
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      if (error === "size") throw new DomainError("AI_INVALID_RESPONSE");
+      if (error === "timeout") throw new DomainError("AI_TIMEOUT");
+      throw new DomainError("AI_NETWORK_ERROR");
+    } finally {
+      signal?.removeEventListener("abort", cancel);
+    }
+  };
+}
+
 export type CspViolationWatch = { stop: () => boolean };
 
 export const AI_CORS_PROBE_TIMEOUT_MS = 3_000;

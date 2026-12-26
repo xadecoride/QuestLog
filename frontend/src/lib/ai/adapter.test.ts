@@ -43,6 +43,20 @@ async function expectCode(run: Promise<unknown>, code: DomainErrorCode) {
 const messages = [{ role: "user" as const, content: "Верни JSON" }];
 
 describe("OpenAI-compatible chat adapter", () => {
+  it("uses native Custom chat with manual model and no browser or catalog call", async () => {
+    const base = "https://gateway.example/tenant/v1";
+    const invoke = vi.fn(async () => ({ status: 200, body: JSON.stringify(payloadWith("ok")) }));
+    const browser = vi.fn().mockRejectedValue(new Error("blocked"));
+    vi.stubGlobal("__TAURI_INTERNALS__", { invoke });
+    vi.stubGlobal("fetch", browser);
+    try {
+      await chatCompletion({ settings: settings("custom", { base_url: base, consented_base_url: base, model: "org/private" }), messages });
+      expect(invoke).toHaveBeenCalledExactlyOnceWith("ai_request", expect.objectContaining({
+        url: `${base}/chat/completions`, key: KEY, body: expect.stringContaining('"model":"org/private"'),
+      }));
+      expect(browser).not.toHaveBeenCalled();
+    } finally { vi.unstubAllGlobals(); }
+  });
   it("posts a non-streaming request with the key only in the Authorization header", async () => {
     const schema = { type: "object" as const, additionalProperties: false, required: ["ok"], properties: { ok: { type: "boolean" } } };
     const fetchImpl = jsonFetch(payloadWith('{"ok":true}'));

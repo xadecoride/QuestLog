@@ -97,6 +97,11 @@ test("AI settings keep a device-local key with explicit consent, hide it after r
   await changed.getByLabel("Базовый URL", { exact: true }).fill("http://127.0.0.1:11434");
   await expect(changed.getByRole("alert")).toBeHidden();
 
+  // Changing provider must not forward the previous provider's key.
+  await expect(changed.getByRole("button", { name: "Очистить ключ", exact: true })).toBeDisabled();
+  await changed.getByRole("checkbox", { name: /Я понимаю/ }).check();
+  await changed.getByLabel("API-ключ", { exact: true }).fill(KEY);
+  await changed.getByRole("button", { name: "Сохранить настройки", exact: true }).click();
   await changed.getByRole("button", { name: "Очистить ключ", exact: true }).click();
   await expect(changed.getByText("Ключ удален с этого устройства. Остальные настройки сохранены.", { exact: true })).toBeVisible();
   await expect(changed.getByText("Ключ не задан. Без ключа облачный провайдер недоступен.", { exact: true })).toBeVisible();
@@ -155,7 +160,7 @@ test("custom provider lets the user point at an OpenAI-compatible endpoint with 
   await expect(dialog.getByLabel("Модель", { exact: true })).toHaveValue("");
   await expect(dialog.getByRole("button", { name: "Сохранить настройки", exact: true })).toBeDisabled();
   await expect(dialog.locator('[aria-label="Custom endpoint"]')).toContainText("/chat/completions");
-  await expect(dialog.locator('[aria-label="Custom endpoint"]')).toContainText("AI_EXTRA_CONNECT_SRC");
+  await expect(dialog.locator('[aria-label="Custom endpoint"]')).toContainText("Введите ID модели вручную");
 
   await dialog.getByLabel("Базовый URL", { exact: true }).fill("https://llm.example.com/v1");
   await dialog.getByLabel("Модель", { exact: true }).fill("my-model");
@@ -214,7 +219,7 @@ test("a reachable endpoint without CORS headers is reported as AI_CORS_BLOCKED, 
     await expect(dialog.getByText("Настройки сохранены на этом устройстве.", { exact: true })).toBeVisible();
 
     // The host answers, so a dead-network message would be wrong.
-    await dialog.getByRole("button", { name: "Проверить подключение", exact: true }).click();
+    await dialog.getByRole("button", { name: "Загрузить список моделей", exact: true }).click();
     await expect(dialog.getByRole("alert")).toContainText("запрещает браузерные запросы");
     await expect(dialog.getByRole("alert")).toContainText("Access-Control-Allow-Origin");
     await expect(dialog.getByRole("alert")).not.toContainText(KEY);
@@ -268,7 +273,7 @@ test("a complete endpoint pasted into the base URL is not duplicated on connecti
   await expect(dialog.getByLabel("Базовый URL", { exact: true })).toHaveValue("https://api.inceptionlabs.ai/v1");
 
   await routeJson("https://api.inceptionlabs.ai/v1/models", { data: [{ id: "mercury-3" }, { id: "mercury-2" }] });
-  await dialog.getByRole("button", { name: "Проверить подключение", exact: true }).click();
+  await dialog.getByRole("button", { name: "Загрузить список моделей", exact: true }).click();
   await expect(dialog.getByText(/Подключение подтверждено за \d+ мс; моделей в списке: 2\./, { exact: true })).toBeVisible();
   const models = captured.filter((entry) => entry.method === "GET");
   expect(models).toHaveLength(1);
@@ -281,7 +286,7 @@ test("a complete endpoint pasted into the base URL is not duplicated on connecti
     choices: [{ message: { content: JSON.stringify({ ok: true, note: "ready" }) }, finish_reason: "stop" }],
     usage: { prompt_tokens: 12, completion_tokens: 6, total_tokens: 18 },
   });
-  await dialog.getByRole("button", { name: "Проверить structured output", exact: true }).click();
+  await dialog.getByRole("button", { name: "Проверить модель", exact: true }).click();
   await expect(dialog.getByText(/Structured output подтвержден за \d+ мс; режим json_mode; JSON валиден\./)).toBeVisible();
   const post = captured.find((entry) => entry.method === "POST");
   expect(post).toBeTruthy();

@@ -94,6 +94,7 @@ export function AiSettingsDialog({ onClose, onRestoreFocus, storageIssue, projec
     setConsent(false); setStatus(""); setError(""); resetCheck();
   }
 
+  const destinationChanged = provider !== baseline.provider || displayBasePath(baseUrl) !== displayBasePath(baseline.base_url);
   const customIncomplete = provider === "custom" && (!baseUrl.trim() || !model.trim());
 
   function displayBasePath(value: string): string {
@@ -105,11 +106,11 @@ export function AiSettingsDialog({ onClose, onRestoreFocus, storageIssue, projec
     try {
       const requestedConsent = consent;
       const saved = await saveAiSettings({
-        provider, base_url: baseUrl, model, api_key: keyInput.trim() ? keyInput : keyCleared ? null : storedKey,
+        provider, base_url: baseUrl, model, api_key: keyInput.trim() ? keyInput : keyCleared || destinationChanged ? null : storedKey,
         custom_instructions: instructions, temperature: temperature.trim() === "" ? Number.NaN : Number(temperature), max_output_tokens: Number(maxTokens), consent: requestedConsent,
       });
       setSettings(saved); setStoredKey(saved.api_key); setKeyInput(""); setKeyCleared(false); setShowKey(false);
-      setBaseUrl(saved.base_url); setConsent(saved.consent_version === 1); resetCheck();
+      setBaseUrl(saved.base_url); setModel(saved.model); setConsent(saved.consent_version === 1); resetCheck();
       setStatus(requestedConsent && saved.consent_version === 0
         ? "Провайдер или адрес изменились: согласие сброшено. Подтвердите отправку текста для нового адреса."
         : "Настройки сохранены на этом устройстве.");
@@ -149,6 +150,9 @@ export function AiSettingsDialog({ onClose, onRestoreFocus, storageIssue, projec
         : `Подключение подтверждено за ${result.latency_ms} мс; ${catalogNote} Модель «${result.model}» не найдена в каталоге — проверьте имя или выберите из списка.`);
     } catch (failure) {
       if (failure instanceof DomainError && failure.code === "AI_CANCELLED") setStatus("Проверка подключения отменена.");
+      else if (provider === "custom" && failure instanceof DomainError && ["AI_PROVIDER_ERROR", "AI_INVALID_RESPONSE"].includes(failure.code)) {
+        setError("Каталог /models недоступен. Введите ID модели вручную и нажмите «Проверить модель».");
+      }
       else setError(errorMessage(failure));
     } finally {
       if (checkAbort.current === controller) checkAbort.current = null;
@@ -184,7 +188,7 @@ export function AiSettingsDialog({ onClose, onRestoreFocus, storageIssue, projec
       </div>
       {provider === "custom" ? <div role="note" aria-label="Custom endpoint" className="space-y-1 border border-hairline p-2 text-[11px] text-muted-foreground">
         <p>Custom endpoint должен быть совместим с OpenAI Chat Completions: запрос идёт на <code className="font-mono text-foreground">{displayBasePath(baseUrl) || "{base}"}/chat/completions</code> (форму <code className="font-mono text-foreground">/v1/chat/completions</code>), ключ передаётся в заголовке <code className="font-mono text-foreground">Authorization: Bearer</code>.</p>
-        <p>В production-развёртывании (Docker + Caddy) браузер ограничен CSP: чтобы подключить свой https-endpoint, добавьте его origin в переменную <code className="font-mono text-foreground">AI_EXTRA_CONNECT_SRC</code> в корневом <code className="font-mono text-foreground">.env</code> и перезапустите Compose. В разработке (Vite) ограничений нет.</p>
+        <p>Введите ID модели вручную. Список моделей необязателен. После сохранения нажмите «Проверить модель». В приложении запрос идёт прямо с устройства; в браузере провайдер должен разрешать CORS.</p>
       </div> : null}
       <datalist id="ai-model-options">{AI_MODEL_SUGGESTIONS[provider].map((id) => <option key={id} value={id} />)}</datalist>
       {models.length ? <SelectField label={`Модели провайдера (${models.length}${check && check.catalog_size > models.length ? ` из ${check.catalog_size}` : ""})`} value={model} onChange={(value) => { setModel(value); resetCheck(true); setStatus(""); setError(""); }} disabled={busy || checking} options={(models.includes(model) ? models : [model, ...models]).map((id) => ({ value: id, label: models.includes(id) ? id : `${id} (нет в полученном списке)` }))} /> : null}
@@ -200,7 +204,7 @@ export function AiSettingsDialog({ onClose, onRestoreFocus, storageIssue, projec
           <input id="ai-key" type={showKey ? "text" : "password"} className="h-9 min-w-0 flex-1 rounded-sm border bg-background px-2 font-mono text-[13px] outline-none focus-visible:border-primary max-sm:h-11" value={keyInput} onChange={(event) => { setKeyInput(event.target.value); setKeyCleared(false); setStatus(""); resetCheck(); }} placeholder={storedKey ? "Ключ сохранен; введите новый, чтобы заменить" : "Вставьте ключ провайдера"} maxLength={4096} autoComplete="off" spellCheck={false} disabled={busy} />
           <Button type="button" variant="outline" className="max-sm:h-11" disabled={busy || !keyInput} aria-label={showKey ? "Скрыть введенный ключ" : "Показать введенный ключ"} onClick={() => setShowKey((value) => !value)}>{showKey ? <EyeOff className="!size-3.5" /> : <Eye className="!size-3.5" />}</Button>
         </div>
-        <p className="text-[11px] text-muted-foreground">{storedKey ? "Ключ сохранен на этом устройстве. Сохраненный ключ не отображается." : "Ключ не задан. Без ключа облачный провайдер недоступен."}</p>
+        <p className="text-[11px] text-muted-foreground">{storedKey && destinationChanged ? "Для нового адреса введите ключ заново. При сохранении старый ключ будет удалён." : storedKey ? "Ключ сохранен на этом устройстве. Сохраненный ключ не отображается." : "Ключ не задан. Без ключа облачный провайдер недоступен."}</p>
       </div>
       <TextField label="Дополнительные инструкции" value={instructions} onChange={(event) => setInstructions(event.target.value)} maxLength={20_000} rows={4} spellCheck={false} disabled={busy} />
       <div role="note" aria-label="Контекст для AI-инбокса" className="space-y-1 border border-hairline p-2 text-[11px] text-muted-foreground">
@@ -212,12 +216,12 @@ export function AiSettingsDialog({ onClose, onRestoreFocus, storageIssue, projec
         <InputField label="Максимум токенов ответа" type="number" inputMode="numeric" step="1" min="1" max="200000" value={maxTokens} onChange={(event) => setMaxTokens(event.target.value)} disabled={busy} />
       </div>
       <div className="border-t pt-3">
-        <label className="flex items-start gap-2 text-xs"><span className="pt-0.5"><Checkbox checked={consent} onCheckedChange={(checked) => setConsent(!!checked)} disabled={busy} /></span><span>Я понимаю, что введенный текст задач и минимальный контекст будут отправлены выбранному провайдеру. Ключ и полный журнал не отправляются.</span></label>
-        <p className="mt-2 text-[11px] text-muted-foreground">Смена провайдера или базового URL сбрасывает согласие. Сохранение ключа само по себе не является согласием. Проверка подключения запрашивает только список моделей; отправка текста появится на следующем шаге и потребует этого согласия.</p>
+        <label className="flex items-start gap-2 text-xs"><span className="pt-0.5"><Checkbox checked={consent} onCheckedChange={(checked) => setConsent(!!checked)} disabled={busy} /></span><span>Я понимаю, что введенный текст задач и минимальный контекст будут отправлены выбранному провайдеру. Ключ передаётся провайдеру для авторизации, полный журнал не отправляется.</span></label>
+        <p className="mt-2 text-[11px] text-muted-foreground">Смена провайдера или базового URL сбрасывает согласие. Сохранение ключа само по себе не является согласием. Проверка подключения запрашивает только список моделей. Для проверки модели и разбора текста нужно согласие.</p>
       </div>
       <div className="space-y-1.5 border-t pt-3">
         <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" variant="outline" disabled={busy || checking || !settings || dirty || (provider !== "ollama" && !storedKey)} onClick={() => void checkConnection()} className="max-sm:h-11">Проверить подключение</Button>
+          <Button type="button" variant="outline" disabled={busy || checking || !settings || dirty || (provider !== "ollama" && !storedKey)} onClick={() => void checkConnection()} className="max-sm:h-11">{provider === "custom" ? "Загрузить список моделей" : "Проверить подключение"}</Button>
           {checking ? <Button type="button" variant="outline" onClick={() => checkAbort.current?.abort()} className="max-sm:h-11">Отменить проверку</Button> : null}
           {checking ? <span role="status" className="self-center text-[11px] text-muted-foreground">Запрос списка моделей…</span> : null}
         </div>
@@ -226,7 +230,7 @@ export function AiSettingsDialog({ onClose, onRestoreFocus, storageIssue, projec
       </div>
       <div className="space-y-1.5 border-t pt-3">
         <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" variant="outline" disabled={busy || probing || !settings || dirty || !aiConsentGranted(settings)} onClick={() => void runProbe()} className="max-sm:h-11">Проверить structured output</Button>
+          <Button type="button" variant="outline" disabled={busy || probing || !settings || dirty || !aiConsentGranted(settings)} onClick={() => void runProbe()} className="max-sm:h-11">{provider === "custom" ? "Проверить модель" : "Проверить structured output"}</Button>
           {probing ? <Button type="button" variant="outline" onClick={() => probeAbort.current?.abort()} className="max-sm:h-11">Отменить запрос</Button> : null}
           {probing ? <span role="status" className="self-center text-[11px] text-muted-foreground">Отправка синтетического запроса…</span> : null}
         </div>

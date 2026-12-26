@@ -7,7 +7,7 @@
 {$QUESTLOG_DOMAIN} {
     header {
         Strict-Transport-Security "max-age=31536000"
-        Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.openai.com https://api.anthropic.com https://openrouter.ai https://api.deepseek.com https://api.moonshot.cn http://127.0.0.1:11434 http://localhost:11434 {$AI_EXTRA_CONNECT_SRC:}; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+        Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https: https://api.openai.com https://api.anthropic.com https://openrouter.ai https://api.deepseek.com https://api.moonshot.cn http://127.0.0.1:11434 http://localhost:11434 {$AI_EXTRA_CONNECT_SRC:}; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
         X-Content-Type-Options "nosniff"
         Referrer-Policy "no-referrer"
         X-Frame-Options "DENY"

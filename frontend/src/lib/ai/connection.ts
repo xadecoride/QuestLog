@@ -1,7 +1,7 @@
 import { DomainError } from "../domain/errors";
 import { aiSettingsSchema, normalizeBaseUrl, type AiProvider, type AiSettings } from "./settings";
 import { declaredCapabilities, type AiCapabilities } from "./providers";
-import { probeCorsReachability, probeOrigin, readBoundedText, watchCspViolations, type FetchLike } from "./transport";
+import { providerFetch, probeCorsReachability, probeOrigin, readBoundedText, watchCspViolations, type FetchLike } from "./transport";
 
 export const AI_CONNECTION_TIMEOUT_MS = 10_000;
 /** How many model ids the UI is offered; real catalogs can be much larger. */
@@ -120,7 +120,7 @@ export async function testAiConnection(input: {
   const startedAt = Date.now();
   const cspWatch = watchCspViolations();
   try {
-    const response = await (input.fetchImpl ?? fetch)(aiModelsEndpoint(settings.base_url, settings.provider), {
+    const response = await providerFetch(settings.provider, input.fetchImpl)(aiModelsEndpoint(settings.base_url, settings.provider), {
       method: "GET",
       headers: requestHeaders(settings.provider, settings.api_key),
       signal: controller.signal,

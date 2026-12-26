@@ -1,7 +1,7 @@
 import { DomainError } from "../domain/errors";
 import { aiSettingsSchema, normalizeBaseUrl, type AiProvider, type AiSettings } from "./settings";
 import { declaredCapabilities } from "./providers";
-import { probeCorsReachability, probeOrigin, readBoundedText, watchCspViolations, type FetchLike } from "./transport";
+import { providerFetch, probeCorsReachability, probeOrigin, readBoundedText, watchCspViolations, type FetchLike } from "./transport";
 
 export const AI_CHAT_TIMEOUT_MS = 60_000;
 export const AI_CHAT_RESPONSE_LIMIT_BYTES = 1_048_576;
@@ -472,7 +472,7 @@ export async function chatCompletion(input: { settings: AiSettings } & AiChatReq
   const startedAt = Date.now();
   const cspWatch = watchCspViolations();
   try {
-    const response = await (input.fetchImpl ?? fetch)(aiChatEndpoint(settings.base_url, settings.provider), {
+    const response = await providerFetch(settings.provider, input.fetchImpl)(aiChatEndpoint(settings.base_url, settings.provider), {
       method: "POST",
       headers: chatHeaders(settings),
       body: JSON.stringify(request.body),

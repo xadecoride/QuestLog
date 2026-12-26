@@ -6,6 +6,8 @@
 //! and `rename`. The `#[tauri::command]` wrappers live behind the `tauri`
 //! feature until the full Tauri 2 app crate lands in 6.3.01.
 
+#[cfg(feature = "ai-http")]
+pub mod ai_http;
 pub mod git_bridge;
 pub mod keyring_store;
 pub mod mobile;
@@ -29,6 +31,8 @@ pub mod app {
         );
         builder
             .invoke_handler(tauri::generate_handler![
+                crate::ai_http::ai_request,
+                crate::ai_http::ai_cancel,
                 vault_fs::tauri_commands::vault_stat,
                 vault_fs::tauri_commands::vault_read_text,
                 vault_fs::tauri_commands::vault_write_atomic,
@@ -60,6 +64,8 @@ pub mod app {
         );
         builder
             .invoke_handler(tauri::generate_handler![
+                crate::ai_http::ai_request,
+                crate::ai_http::ai_cancel,
                 vault_fs::tauri_commands::vault_stat,
                 vault_fs::tauri_commands::vault_read_text,
                 vault_fs::tauri_commands::vault_write_atomic,
