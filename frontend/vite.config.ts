@@ -10,7 +10,8 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [react(), tailwindcss(), offlineShell()],
     // Keep even small font subsets as same-origin files under strict font-src CSP.
-    build: { assetsInlineLimit: 0 },
+    // Android 13 ships WebView 101: range media queries need downleveling.
+    build: { assetsInlineLimit: 0, cssTarget: "chrome101" },
     resolve: {
       alias: {
         "@": fileURLToPath(new URL("./src", import.meta.url)),

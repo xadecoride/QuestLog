@@ -65,6 +65,7 @@
   --foreground: #f4f4f5;
   --secondary-ink: #a1a1aa;
   --primary: #ff5500;
+  --signal: var(--primary);
   --smoke: rgba(16, 16, 20, 0.78);
   --specular: rgba(244, 244, 245, 0.16);
   font-synthesis: none;
@@ -73,7 +74,7 @@
 
 @layer base {
   * { @apply border-border; }
-  body { @apply m-0 min-w-[calc(20rem*var(--ql-zoom-inv,1))] bg-background font-sans text-[14px] text-foreground antialiased; }
+  body { @apply m-0 bg-background font-sans text-[14px] text-foreground antialiased; }
   button:not(:disabled), a { cursor: pointer; }
   button:disabled { cursor: not-allowed; }
   input, textarea { caret-color: var(--primary); }
@@ -108,6 +109,7 @@
     transition: background-color 120ms var(--ease-tactical);
   }
   .quest-row:hover, .quest-row[data-selected="true"] { background: var(--raised); }
+  .quest-row[data-selected="true"] { box-shadow: inset 3px 0 var(--signal); }
   .quest-row:focus-visible { outline-offset: -1px; }
   .quest-row[data-completed="true"] .quest-title { text-decoration: line-through; color: var(--secondary-ink); }
   .quest-row[data-hide-reward="true"] { grid-template-columns: 20px minmax(0, 1fr) minmax(88px, 168px); }
@@ -155,19 +157,25 @@
   /* Android bottom dock: floating smoked glass above the home indicator. */
   .ql-dock {
     padding-bottom: max(8px, env(safe-area-inset-bottom, 0px));
-    background-image: linear-gradient(155deg, rgba(255, 85, 0, 0.04), transparent 45%);
+    padding-top: 6px;
   }
   .ql-dock-button[data-active="true"] { color: var(--foreground); }
   .ql-dock-button[data-active="true"]::after {
     content: "";
     position: absolute;
-    top: 4px;
+    top: 0;
     left: 50%;
     width: 4px;
     height: 4px;
     transform: translateX(-50%) rotate(45deg);
     background: var(--primary);
   }
+  .ql-toolbar { gap: 0; padding-inline: 0; }
+  .ql-toolbar > button { flex: 1 1 44px; min-width: 40px; max-width: 52px; padding-inline: 0; }
+  .ql-toolbar time { display: none; }
+  .ql-zoom { margin-inline: auto; gap: 0; }
+  .ql-zoom button { width: 44px; padding-inline: 0; }
+  .ql-dock nav { gap: 0; padding: 0; }
   .editor-dialog button { min-height: 44px; }
   button, [role="tab"] { min-width: 44px; min-height: 44px; }
 }
@@ -179,6 +187,24 @@
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* Media queries see the physical viewport, not the space left after CSS zoom. */
+.vault-shell-safe { container: workspace / inline-size; }
+.ql-toolbar { container: toolbar / inline-size; }
+.ql-entry { border-left: 3px solid var(--primary); }
+@container workspace (max-width: 819px) {
+  .vault-shell-safe > aside, .ql-keys { display: none; }
+  .ql-menu { display: inline-flex; }
+}
+@media (min-width: 640px) {
+  @container workspace (max-width: 1023px) {
+    .ql-entry button[type="submit"] span { display: none; }
+    .quest-row, .quest-column-header { grid-template-columns: 20px minmax(0, 1fr) 92px 112px; }
+  }
+}
+@container toolbar (max-width: 600px) {
+  .ql-search span, .ql-search kbd, .ql-toolbar [role="status"] { display: none; }
 }
 
 /* Mobile safe areas (atom 6.3.02): notch/home-indicator insets for the

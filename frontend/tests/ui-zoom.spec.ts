@@ -140,3 +140,30 @@ test("ui zoom works at mobile viewport with 44px targets", async ({ page }) => {
   expect(at150.scrollH).toBeLessThanOrEqual(at150.innerH + 2);
   await page.keyboard.press("Control+0");
 });
+
+test("zoom adapts to tiled windows and restores the preferred level", async ({ page }) => {
+  await page.goto("/");
+  await quick(page).fill("Проверить расписание");
+  await quick(page).press("Enter");
+  const title = page.locator(".quest-title").first();
+  await expect(title).toBeVisible();
+  for (let n = 0; n < 5; n++) await page.keyboard.press("Control+=");
+  for (const [width, height] of [[1280, 820], [980, 635], [768, 560], [360, 760], [320, 640], [1440, 900]] as const) {
+    await page.setViewportSize({ width, height });
+    await expect(title).toBeInViewport({ ratio: 0.95 });
+    await expect.poll(async () => (await title.boundingBox())?.width).toBeGreaterThan(90);
+    for (const label of ["Открыть команды", "Увеличить интерфейс", "Добавить задачу"]) {
+      await expect(page.getByRole("button", { name: label, exact: true })).toBeInViewport({ ratio: 0.98 });
+    }
+    if (width < 640) await expect(page.locator(".ql-dock nav button").last()).toBeInViewport({ ratio: 0.98 });
+    const { shell, footer } = await geometry(page);
+    expect(Math.abs(shell!.right - width)).toBeLessThan(2);
+    expect(Math.abs(footer!.bottom - height)).toBeLessThan(2);
+  }
+  await expect(zoomLabel(page)).toHaveText("200%");
+  expect(await bodyZoom(page)).toBe(2);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(zoomLabel(page)).toHaveText("150%");
+  await page.keyboard.press("Control+-");
+  await expect(zoomLabel(page)).toHaveText("125%");
+});

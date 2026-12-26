@@ -92,7 +92,7 @@ function SidebarContent({ view, project, tasks, projects, counts, economy, stats
 }
 
 export function AppSidebar(props: SidebarProps) {
-  return <aside className="ql-glass hidden h-full w-[248px] shrink-0 flex-col border-r bg-sidebar md:flex"><SidebarContent {...props} /></aside>;
+  return <aside className="hidden h-full w-[248px] shrink-0 flex-col border-r bg-sidebar md:flex"><SidebarContent {...props} /></aside>;
 }
 
 export function MobileSidebar(props: SidebarProps & { open?: boolean; onOpenChange?: Dispatch<SetStateAction<boolean>>; trigger?: boolean }) {

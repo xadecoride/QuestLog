@@ -51,32 +51,28 @@ export function getUiZoom(): UiZoomLevel {
   return current;
 }
 
-export function applyUiZoom(scale: UiZoomLevel): void {
-  try {
-    if (typeof document === "undefined") return;
-    const root = document.documentElement;
-    const body = document.body;
-    // Preferred: CSS `zoom` on <body> — scales layout and visuals together
-    // (like browser zoom, including portaled dialogs and fixed-size chrome
-    // such as the 220px sidebar). Root font-size alone left fixed-px
-    // elements unscaled while text grew, breaking the layout at high zoom.
-    const supportsZoom = "zoom" in root.style;
-    root.style.fontSize = "";
-    root.style.removeProperty("zoom");
-    if (body) body.style.removeProperty("zoom");
-    if (supportsZoom) {
-      (body ?? root).style.setProperty("zoom", String(scale));
-      // Viewport units (dvh/vh) are NOT shrunk by zoom the way auto sizes
-      // are: an explicit 100dvh root renders zoom*viewport tall, pushing
-      // the footer off-screen (or leaving a gap below it). Layout code
-      // multiplies dvh lengths by this inverse factor so the shell and
-      // dialog content always fit the visual viewport at every level.
-      root.style.setProperty("--ql-zoom-inv", String(1 / scale));
-    } else {
-      root.style.fontSize = `${16 * scale}px`;
-      root.style.setProperty("--ql-zoom-inv", "1");
-    }
-  } catch { /* non-DOM environment */ }
+// Keep the user's preference separate from the fit for this particular tile.
+// The compositor already supplies CSS pixels, including fractional monitor scale.
+let effective: number = current;
+export function applyUiZoom(preferred: UiZoomLevel): void {
+  effective = preferred;
+  if (typeof document === "undefined") return;
+  const root = document.documentElement;
+  const width = root.clientWidth;
+  const minWidth = width < 640 ? 260 : 520;
+  const minHeight = width < 640 ? 400 : 360;
+  const fit = Math.max(1, Math.min(width / minWidth, root.clientHeight / minHeight));
+  effective = Math.min(preferred, fit);
+  const supportsZoom = "zoom" in root.style;
+  if (supportsZoom) document.body.style.setProperty("zoom", String(effective));
+  else root.style.fontSize = `${16 * effective}px`;
+  root.style.setProperty("--ql-zoom-inv", supportsZoom ? String(1 / effective) : "1");
+}
+
+function fitWindow() {
+  const previous = effective;
+  applyUiZoom(current);
+  if (effective !== previous) listeners.forEach((notify) => notify());
 }
 
 export function setUiZoom(scale: number, storage: UiZoomStorage | null = defaultStorage()): UiZoomLevel {
@@ -96,7 +92,7 @@ export function zoomIn(storage: UiZoomStorage | null = defaultStorage()): UiZoom
 }
 
 export function zoomOut(storage: UiZoomStorage | null = defaultStorage()): UiZoomLevel {
-  const index = UI_ZOOM_LEVELS.indexOf(current);
+  const index = UI_ZOOM_LEVELS.findIndex((level) => level >= effective);
   return setUiZoom(UI_ZOOM_LEVELS[Math.max(index - 1, 0)]!, storage);
 }
 
@@ -105,12 +101,19 @@ export function resetUiZoom(storage: UiZoomStorage | null = defaultStorage()): U
 }
 
 export function subscribeUiZoom(listener: () => void): () => void {
+  if (!listeners.size && typeof window !== "undefined") {
+    window.addEventListener("resize", fitWindow);
+    fitWindow();
+  }
   listeners.add(listener);
-  return () => { listeners.delete(listener); };
+  return () => {
+    listeners.delete(listener);
+    if (!listeners.size && typeof window !== "undefined") window.removeEventListener("resize", fitWindow);
+  };
 }
 
-export function useUiZoom(): UiZoomLevel {
-  return useSyncExternalStore(subscribeUiZoom, getUiZoom, () => UI_ZOOM_DEFAULT);
+export function useUiZoom(): number {
+  return useSyncExternalStore(subscribeUiZoom, () => effective, () => UI_ZOOM_DEFAULT);
 }
 
 /** Returns true when the event was a zoom shortcut and was handled. */

@@ -159,21 +159,21 @@ export function QuickAddBar({ mode, onModeChange, inputRef, aiRef, project, proj
   }
 
   return (
-    <Tabs.Root value={mode} onValueChange={(value) => onModeChange(value as ComposerMode)} className="shrink-0" aria-label="Быстрый ввод">
+    <Tabs.Root value={mode} onValueChange={(value) => onModeChange(value as ComposerMode)} className="shrink-0" role="group" aria-label="Быстрый ввод">
       <div className="flex h-7 items-center gap-4 max-sm:h-11">
         <Tabs.List aria-label="Режим ввода" className="flex h-full items-center gap-4" data-keyboard-scope="native">
           <Tabs.Trigger value="task" className="h-full border-b border-transparent text-[11px] text-muted-foreground data-[state=active]:border-zinc-400 data-[state=active]:text-foreground">Задача</Tabs.Trigger>
           <Tabs.Trigger value="ai" className="h-full border-b border-transparent text-[11px] text-muted-foreground data-[state=active]:border-zinc-400 data-[state=active]:text-foreground">AI-инбокс</Tabs.Trigger>
         </Tabs.List>
         {/* A tablist may only contain tabs: the draft status lives beside it, not inside. */}
-        <span className="ml-auto font-mono text-[9px] text-muted-foreground" role="status" aria-live="polite">{voiceStatus || (mode === "ai" ? aiDraftLabels[aiStatus] : "Локальный ввод")}</span>
+        <span className="ml-auto font-mono text-[9px] text-muted-foreground" role="status" aria-live="polite">{voiceStatus || (mode === "ai" ? aiDraftLabels[aiStatus] : null)}</span>
         <Button type="button" variant="ghost" aria-label={listening ? "Остановить диктовку" : "Диктовка"} onClick={toggleVoice} className="h-7 w-7 px-0 max-sm:h-11 max-sm:w-11"><Mic className="!size-3.5" /></Button>
       </div>
       <Tabs.Content value="task" forceMount className="outline-none data-[state=inactive]:hidden">
-        <form className="ql-glass flex min-h-11 flex-wrap items-center gap-1 rounded-sm border bg-sidebar px-3 focus-within:border-primary/60 max-sm:gap-y-0" onSubmit={(event) => { event.preventDefault(); void add(); }} onKeyDown={(event) => { if (event.nativeEvent.isComposing) { if (event.key === "Enter") event.preventDefault(); return; } if (event.key === "Escape" && !adding.current && event.target instanceof HTMLInputElement) { event.preventDefault(); event.stopPropagation(); setTitle(""); setTags(""); setError(""); inputRef.current?.focus(); } }}>
+        <form className="ql-entry flex min-h-11 flex-wrap items-center gap-1 rounded-sm border bg-sidebar px-3 focus-within:border-primary/60 max-sm:gap-y-0" onSubmit={(event) => { event.preventDefault(); void add(); }} onKeyDown={(event) => { if (event.nativeEvent.isComposing) { if (event.key === "Enter") event.preventDefault(); return; } if (event.key === "Escape" && !adding.current && event.target instanceof HTMLInputElement) { event.preventDefault(); event.stopPropagation(); setTitle(""); setTags(""); setError(""); inputRef.current?.focus(); } }}>
           <Terminal className="mx-1 size-4 shrink-0 text-primary max-sm:hidden" aria-hidden="true" />
           <input ref={inputRef} disabled={disabled} value={title} onChange={(event) => setTitle(event.target.value)} aria-label="Название новой задачи" placeholder="Название задачи…" maxLength={300} className="h-10 min-w-0 flex-1 bg-transparent px-1 text-[14px] outline-none placeholder:text-muted-foreground max-sm:h-11 max-sm:basis-[calc(100%-90px)]" />
-          <Button type="submit" className="order-last h-7 px-2.5 max-sm:order-none max-sm:h-11" disabled={disabled || !title.trim()} aria-label="Добавить задачу"><Plus /><span className="hidden lg:inline">Добавить</span><CornerDownLeft className="!size-3" /></Button>
+          <Button type="submit" className="order-last h-7 px-2.5 max-sm:order-none max-sm:h-11" disabled={disabled || !title.trim()} aria-label="Добавить задачу"><Plus /><span className="hidden lg:inline">Добавить</span><CornerDownLeft className="!size-3 max-sm:hidden" /></Button>
           <div className="flex items-center border-l pl-1 max-sm:order-last max-sm:w-full max-sm:border-l-0 max-sm:border-t max-sm:pl-0">
             <Select disabled={disabled} value={project ?? "none"} onValueChange={(value) => onProjectChange(value === "none" ? null : value)}>
               <SelectTrigger aria-label="Проект новой задачи" className="w-32"><SelectValue /></SelectTrigger>

@@ -1,6 +1,6 @@
 [package]
 name = "questlog-vault-fs"
-version = "0.2.4"
+version = "0.2.5"
 edition = "2021"
 description = "QuestLog - local-first task manager with RPG gamification and AI inbox"
 license = "MIT"
